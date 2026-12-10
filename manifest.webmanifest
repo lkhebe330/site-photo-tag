@@ -1,0 +1,11 @@
+{
+  "name": "工地拍照標記",
+  "short_name": "工地拍照",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#141618",
+  "theme_color": "#1b1d1f",
+  "icons": [{"src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable"}]
+}
