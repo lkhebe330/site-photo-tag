@@ -112,6 +112,10 @@ def read_watermark(img):
     m = re.search(r"(\d{1,2})月(\d{1,2}),?(20\d\d)", joined)
     if m:
         date = f"{m.group(3)}-{int(m.group(1)):02d}-{int(m.group(2)):02d}"
+    else:  # 小印相機：10/08/2026（月/日/年）
+        m = re.search(r"(?<!\d)(\d{1,2})/(\d{1,2})/(20\d\d)", joined)
+        if m and 1 <= int(m.group(1)) <= 12 and 1 <= int(m.group(2)) <= 31:
+            date = f"{m.group(3)}-{int(m.group(1)):02d}-{int(m.group(2)):02d}"
     tm = ""
     for ln in lines:
         m = re.match(r"\s*([01]?\d|2[0-3])\s*[:：.\-－]\s*([0-5]\d)(?!\d)", ln)
@@ -276,27 +280,48 @@ def bath_key(content):
     for k in ("主浴", "次浴", "客浴", "公浴"):
         if k in content:
             return k
-    return re.sub(r"[(（].*?[)）]", "", content) or "其他"
+    return ""
 
+
+def unit_of(loc):
+    """3FA1 -> "A1"；讀不到回傳空字串。"""
+    m = re.search(r"\d{1,3}F([A-Z]\d{1,2})", loc.upper())
+    return m.group(1) if m else ""
+
+
+def split_baths(info):
+    """施工內容有寫主浴／次浴就照寫的分；沒寫就依拍照時間，在間隔最久的地方切成兩間。"""
+    tagged = {}
+    for x in info:
+        tagged.setdefault(bath_key(x["content"]), []).append(x)
+    if len(tagged) > 1 or "" not in tagged:
+        # 有寫的照寫的分；沒寫的自成一間（只寫了主浴時，沒寫的就是次浴）
+        if "" in tagged:
+            rest = "次浴" if "主浴" in tagged and "次浴" not in tagged else "其他"
+            tagged.setdefault(rest, []).extend(tagged.pop(""))
+        return [(k, tagged[k]) for k in sorted(tagged, key=lambda k: (k != "主浴", k != "次浴", k))]
+    xs = sorted(info, key=lambda x: x["t"])
+    if len(xs) < 4:
+        return [("", xs)]
+    gaps = [(xs[i + 1]["t"] - xs[i]["t"], i) for i in range(len(xs) - 1)]
+    g, i = max(gaps)
+    if g.total_seconds() < 60:
+        return [("", xs)]
+    return [("第一間", xs[:i + 1]), ("第二間", xs[i + 1:])]
 
 def pick_rows(info):
-    """每間浴室（依施工內容括號裡的主浴／次浴分）挑 1 張整體＋1 張量尺細節，一間一頁。"""
-    groups = {}
-    for x in info:
-        groups.setdefault(bath_key(x["content"]), []).append(x)
-    order = sorted(groups, key=lambda k: (k != "主浴", k != "次浴", min(x["t"] for x in groups[k])))
+    """每間浴室挑 1 張整體（沒量尺、優先橫拍）＋1 張量尺細節，一間一頁。"""
     rows, used = [], 0
-    for k in order:
-        g = groups[k]
+    for k, g in split_baths(info):
+        g = sorted(g, key=lambda x: x["t"])
         overall = [x for x in g if not x["tape"] and not x["portrait"]] or [x for x in g if not x["tape"]] or g
         whole = overall[0]
-        loc = whole["location"]
         det = [x for x in g if x is not whole and x["tape"]] or [x for x in g if x is not whole and x["portrait"]] \
             or [x for x in g if x is not whole]
-        det.sort(key=lambda x: (x["location"] != loc, x["t"]))
         pair = [("整體", whole)] + ([("量尺", det[0])] if det else [])
         for label, x in pair:
-            rows.append({"desc": x["content"], "photos": [x["img"]], "label": f"{k} {label}", "name": x["path"].name})
+            rows.append({"desc": x["content"], "photos": [x["img"]], "label": f"{k} {label}".strip(),
+                         "name": x["path"].name})
             used += 1
         if len(pair) == 1:
             rows.append({"desc": "", "photos": [], "label": "", "name": ""})
@@ -308,12 +333,13 @@ def process(folder, s, force=False):
     photos = sorted(p for p in folder.iterdir() if p.is_file() and p.suffix.lower() in EXTS)
     if not photos:
         return None
-    out = folder / f"施工紀錄照片-{folder.name}.docx"
-    if out.exists() and not force and out.stat().st_mtime >= max(p.stat().st_mtime for p in photos):
+    outs = list(folder.glob("施工紀錄照片-*.docx"))
+    if outs and not force and min(o.stat().st_mtime for o in outs) >= max(p.stat().st_mtime for p in photos):
         return "skip"
     info = []
     for p in photos:
         img = ImageOps.exif_transpose(Image.open(p)).convert("RGB")
+        img.thumbnail((2400, 2400))
         wm = read_watermark(img)
         # 排序用拍攝時間：照片 EXIF > 浮水印時間 > 檔案修改時間
         t = exif_time(p)
@@ -324,19 +350,34 @@ def process(folder, s, force=False):
                 pass
         if t is None:
             t = datetime.fromtimestamp(p.stat().st_mtime)
-        info.append({"path": p, "img": img, "portrait": img.height > img.width, "t": t, **wm})
-        print(f"  {p.name}: {wm['content'] or '（沒讀到施工內容）'}  {wm['location']}  {wm['date']} {wm['time']}")
+        info.append({"path": p, "img": img, "portrait": img.height > img.width, "t": t, "unit": unit_of(wm["location"]), **wm})
+        print(f"  {p.name}: {wm['content'] or '（沒讀到施工內容）'}  {wm['location']}  {wm['date']} {wm['time']}"
+              + ("  有量尺" if wm["tape"] else ""))
     info.sort(key=lambda x: (x["t"], x["path"].name))
-    rows, used = pick_rows(info)
-    dates = sorted(x["date"] for x in info if x["date"])
-    head = {"proj": s["工程名稱"], "lic": s["建造執照號碼"], "con": s["承攬廠商"],
-            "stop": stop_point(folder.name, info),
-            "date": dates[0] if dates else info[0]["t"].strftime("%Y-%m-%d")}
-    print(f"  檢查停留點：{head['stop']}")
-    for r in rows:
-        print(f"  選用 {r['label']}：{r['name']}（{r['desc']}）")
-    n = build_docx(head, rows, out)
-    return f"{out.name}（{n} 頁，從 {len(photos)} 張選 {used} 張）"
+    # 讀不到戶別的照片，歸到時間最接近的那張
+    known = [x for x in info if x["unit"]]
+    for x in info:
+        if not x["unit"] and known:
+            x["unit"] = min(known, key=lambda k: abs((k["t"] - x["t"]).total_seconds()))["unit"]
+    units = {}
+    for x in info:
+        units.setdefault(x["unit"], []).append(x)
+    stop = stop_point(folder.name, info)
+    results = []
+    for u in sorted(units):
+        g = units[u]
+        rows, used = pick_rows(g)
+        dates = sorted(x["date"] for x in g if x["date"])
+        head = {"proj": s["工程名稱"], "lic": s["建造執照號碼"], "con": s["承攬廠商"], "stop": stop,
+                "date": dates[0] if dates else g[0]["t"].strftime("%Y-%m-%d")}
+        name = f"施工紀錄照片-{folder.name}" + (f"-{u}" if len(units) > 1 and u else "") + ".docx"
+        out = folder / name
+        print(f"  [{u or '未知戶別'}] 檢查停留點：{stop}，{len(g)} 張")
+        for r in [r for r in rows if r["name"]]:
+            print(f"    選用 {r['label']}：{r['name']}（{r['desc']}）")
+        n = build_docx(head, rows, out)
+        results.append(f"{name}（{n} 頁，選 {used} 張）")
+    return "\n  ".join(results)
 
 
 def main():
