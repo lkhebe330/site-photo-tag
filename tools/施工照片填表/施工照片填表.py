@@ -293,7 +293,7 @@ def split_baths(info):
     """施工內容有寫主浴／次浴就照寫的分；沒寫就依拍照時間，在間隔最久的地方切成兩間。"""
     tagged = {}
     for x in info:
-        tagged.setdefault(bath_key(x["content"]), []).append(x)
+        tagged.setdefault(bath_key(x["content"]) or x.get("bath", ""), []).append(x)
     if len(tagged) > 1 or "" not in tagged:
         # 有寫的照寫的分；沒寫的自成一間（只寫了主浴時，沒寫的就是次浴）
         if "" in tagged:
@@ -330,7 +330,9 @@ def pick_rows(info):
 
 # ---------------- 一個資料夾 ----------------
 def process(folder, s, force=False):
-    photos = sorted(p for p in folder.iterdir() if p.is_file() and p.suffix.lower() in EXTS)
+    # 照片可以直接放，或放在 主浴\、次浴\ 子資料夾（子資料夾名稱就當作浴室）
+    photos = sorted(p for p in folder.rglob("*") if p.is_file() and p.suffix.lower() in EXTS
+                    and len(p.relative_to(folder).parts) <= 2)
     if not photos:
         return None
     outs = list(folder.glob("施工紀錄照片-*.docx"))
@@ -341,6 +343,10 @@ def process(folder, s, force=False):
         img = ImageOps.exif_transpose(Image.open(p)).convert("RGB")
         img.thumbnail((2400, 2400))
         wm = read_watermark(img)
+        if p.parent != folder and not bath_key(wm["content"]):
+            wm["content"] = f"{wm['content']}({p.parent.name})" if p.parent.name in ("主浴", "次浴", "客浴", "公浴") \
+                else wm["content"]
+            wm["bath"] = p.parent.name
         # 排序用拍攝時間：照片 EXIF > 浮水印時間 > 檔案修改時間
         t = exif_time(p)
         if t is None and wm["date"] and wm["time"]:
