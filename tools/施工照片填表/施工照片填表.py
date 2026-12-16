@@ -50,6 +50,7 @@ S2T = str.maketrans({
     "龙": "龍", "阀": "閥", "表": "表", "箱": "箱", "盘": "盤", "弯": "彎", "接": "接", "孔": "孔",
     "楼": "樓", "梯": "梯", "间": "間", "厢": "廂", "储": "儲", "车": "車", "库": "庫", "园": "園",
     "复": "復", "层": "層", "图": "圖", "面": "面", "实": "實", "际": "際", "尺": "尺", "寸": "寸",
+    "无": "無", "丶": "、", "损": "損", "坏": "壞", "缘": "緣", "终": "終", "端": "端",
     "确": "確", "认": "認", "处": "處", "进": "進", "场": "場", "补": "補", "强": "強", "铺": "鋪",
 })
 
@@ -73,6 +74,9 @@ def ocr_lines(img):
         from rapidocr_onnxruntime import RapidOCR
         _ocr = RapidOCR()
     im = img.copy()
+    m = max(im.size)
+    if m < 2000:  # LINE 傳的小圖：放大再辨識，小字比較讀得到
+        im = im.resize((round(im.width * 2000 / m), round(im.height * 2000 / m)), Image.LANCZOS)
     im.thumbnail((2400, 2400))
     b = io.BytesIO()
     im.save(b, "JPEG", quality=92)
@@ -110,7 +114,7 @@ def read_watermark(img):
         date = f"{m.group(3)}-{int(m.group(1)):02d}-{int(m.group(2)):02d}"
     tm = ""
     for ln in lines:
-        m = re.match(r"\s*([01]?\d|2[0-3])\s*[:：.]\s*([0-5]\d)(?!\d)", ln)
+        m = re.match(r"\s*([01]?\d|2[0-3])\s*[:：.\-－]\s*([0-5]\d)(?!\d)", ln)
         if m:
             tm = f"{int(m.group(1)):02d}:{m.group(2)}"
             break
