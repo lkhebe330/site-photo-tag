@@ -23,7 +23,7 @@ HERE = Path(__file__).resolve().parent
 TEMPLATE = HERE / "範本.docx"
 SETTINGS = HERE / "設定.json"
 DEFAULT = {
-    "照片根目錄": r"D:\施工照片填表",
+    "照片根目錄": "",  # 空白＝程式資料夾的上一層（放在 NAS 共用資料夾時，各台電腦磁碟代號不同也能用）
     "工程名稱": "",
     "建造執照號碼": "",
     "承攬廠商": "",
@@ -295,8 +295,17 @@ def main():
     s = load_settings()
     args = [a for a in sys.argv[1:] if not a.startswith("-")]
     force = "--force" in sys.argv
+    root = Path(s["照片根目錄"]) if s.get("照片根目錄") else HERE.parent
+    if not (s.get("工程名稱") and s.get("承攬廠商")):
+        print(f"提醒：{SETTINGS} 的 工程名稱／承攬廠商 還是空白，表頭會是空的。")
     folders = [Path(a) for a in args] if args else sorted(
-        d for d in Path(s["照片根目錄"]).iterdir() if d.is_dir() and not d.name.startswith(("_", ".")))
+        d for d in root.iterdir() if d.is_dir() and not d.name.startswith(("_", ".")))
+    loose = [p for p in root.iterdir() if p.is_file() and p.suffix.lower() in EXTS] if not args else []
+    if loose:
+        print(f"注意：{root} 最外層有 {len(loose)} 張照片沒放進子資料夾，這些不會處理。"
+              "請開一個用檢查停留點命名的資料夾，把照片放進去。")
+    if not folders and not loose:
+        print(f"{root} 底下沒有子資料夾。請開一個用檢查停留點命名的資料夾，把照片放進去。")
     for f in folders:
         print(f"[{f.name}]")
         try:
