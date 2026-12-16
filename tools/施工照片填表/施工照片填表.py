@@ -113,7 +113,7 @@ def read_watermark(img):
     if m:
         date = f"{m.group(3)}-{int(m.group(1)):02d}-{int(m.group(2)):02d}"
     else:  # 小印相機：10/08/2026 週一 是「日/月/年」；有星期就用星期確認
-        m = re.search(r"(?<!\d)(\d{1,2})/(\d{1,2})/(20\d\d)", joined)
+        m = re.search(r"(?<!\d)(\d{1,2})\s*/\s*(\d{1,2})\s*/\s*(20\d\d)", " | ".join(lines))
         if m:
             a, b, y = int(m.group(1)), int(m.group(2)), int(m.group(3))
             wd = re.search(r"(?:週|星期|周)([一二三四五六日天])", joined)
