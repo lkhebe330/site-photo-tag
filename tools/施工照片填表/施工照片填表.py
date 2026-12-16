@@ -314,15 +314,25 @@ def split_baths(info):
         return [("", xs)]
     return [("第一間", xs[:i + 1]), ("第二間", xs[i + 1:])]
 
+def order_key(x):
+    """拍攝時間只到「分」，同一分鐘內再用檔名裡的流水號排（LINE 相簿 _1、_2…）。"""
+    nums = re.findall(r"\d+", x["path"].stem)
+    return (x["t"], int(nums[-1]) if nums else 0, x["path"].name)
+
+
 def pick_pair(g):
-    g = sorted(g, key=lambda x: x["t"])
+    g = sorted(g, key=order_key)
+    pos = {id(x): i for i, x in enumerate(g)}
     # 檔名有「整體」「量尺」就照人指定的用
     named_w = [x for x in g if "整體" in x["path"].stem]
     named_d = [x for x in g if "量尺" in x["path"].stem]
     # 整體照：橫拍優先（直拍多半是近拍），再挑讀到刻度數字最少的
     whole = named_w[0] if named_w else min(g, key=lambda x: (x["portrait"], x["nums"], x["t"]))
-    det = named_d or sorted([x for x in g if x is not whole and x["tape"]], key=lambda x: (-x["nums"], x["t"])) or [x for x in g if x is not whole and x["portrait"]] \
-        or [x for x in g if x is not whole]
+    # 量尺照：一戶有兩間浴室，挑「拍攝順序最接近整體照」的那張，才會是同一間
+    near = lambda x: (abs(pos[id(x)] - pos[id(whole)]), -x["nums"])
+    det = named_d or sorted([x for x in g if x is not whole and x["tape"]], key=near) \
+        or sorted([x for x in g if x is not whole and x["portrait"]], key=near) \
+        or sorted([x for x in g if x is not whole], key=near)
     score = ("整體" in whole["path"].stem) * 10 + (not whole["portrait"]) * 4 + (not whole["tape"]) \
         + (bool(det) and det[0]["tape"]) * 2 + bool(det)
     return score, [("整體", whole)] + ([("量尺", det[0])] if det else [])
@@ -385,7 +395,7 @@ def process(folder, s, force=False):
         info.append({"path": p, "img": img, "portrait": img.height > img.width, "t": t, "unit": unit_of(wm["location"]), **wm})
         print(f"  {p.name}: {wm['content'] or '（沒讀到施工內容）'}  {wm['location']}  {wm['date']} {wm['time']}"
               + ("  有量尺" if wm["tape"] else ""))
-    info.sort(key=lambda x: (x["t"], x["path"].name))
+    info.sort(key=order_key)
     # 讀不到戶別的照片，歸到時間最接近的那張
     known = [x for x in info if x["unit"]]
     for x in info:
