@@ -316,12 +316,15 @@ def split_baths(info):
 
 def pick_pair(g):
     g = sorted(g, key=lambda x: x["t"])
-    # 整體照：讀到的刻度數字最少、橫拍優先
-    whole = min(g, key=lambda x: (x["nums"], x["portrait"], x["t"]))
-    det = sorted([x for x in g if x is not whole and x["tape"]], key=lambda x: (-x["nums"], x["t"]))
-    det = det or [x for x in g if x is not whole and x["portrait"]] \
+    # 檔名有「整體」「量尺」就照人指定的用
+    named_w = [x for x in g if "整體" in x["path"].stem]
+    named_d = [x for x in g if "量尺" in x["path"].stem]
+    # 整體照：橫拍優先（直拍多半是近拍），再挑讀到刻度數字最少的
+    whole = named_w[0] if named_w else min(g, key=lambda x: (x["portrait"], x["nums"], x["t"]))
+    det = named_d or sorted([x for x in g if x is not whole and x["tape"]], key=lambda x: (-x["nums"], x["t"])) or [x for x in g if x is not whole and x["portrait"]] \
         or [x for x in g if x is not whole]
-    score = (not whole["tape"]) + (not whole["portrait"]) + (bool(det) and det[0]["tape"]) * 2 + bool(det)
+    score = ("整體" in whole["path"].stem) * 10 + (not whole["portrait"]) * 4 + (not whole["tape"]) \
+        + (bool(det) and det[0]["tape"]) * 2 + bool(det)
     return score, [("整體", whole)] + ([("量尺", det[0])] if det else [])
 
 
