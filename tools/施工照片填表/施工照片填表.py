@@ -112,10 +112,21 @@ def read_watermark(img):
     m = re.search(r"(\d{1,2})月(\d{1,2}),?(20\d\d)", joined)
     if m:
         date = f"{m.group(3)}-{int(m.group(1)):02d}-{int(m.group(2)):02d}"
-    else:  # 小印相機：10/08/2026（月/日/年）
+    else:  # 小印相機：10/08/2026 週一 是「日/月/年」；有星期就用星期確認
         m = re.search(r"(?<!\d)(\d{1,2})/(\d{1,2})/(20\d\d)", joined)
-        if m and 1 <= int(m.group(1)) <= 12 and 1 <= int(m.group(2)) <= 31:
-            date = f"{m.group(3)}-{int(m.group(1)):02d}-{int(m.group(2)):02d}"
+        if m:
+            a, b, y = int(m.group(1)), int(m.group(2)), int(m.group(3))
+            wd = re.search(r"(?:週|星期|周)([一二三四五六日天])", joined)
+            want = "一二三四五六日".find(wd.group(1).replace("天", "日")) if wd else -1
+            opts = []
+            for d_, m_ in ((a, b), (b, a)):  # 先試 日/月
+                try:
+                    opts.append(datetime(y, m_, d_))
+                except ValueError:
+                    pass
+            pick = next((o for o in opts if o.weekday() == want), opts[0] if opts else None)
+            if pick:
+                date = pick.strftime("%Y-%m-%d")
     tm = ""
     for ln in lines:
         m = re.match(r"\s*([01]?\d|2[0-3])\s*[:：.\-－]\s*([0-5]\d)(?!\d)", ln)
@@ -329,7 +340,7 @@ def pick_pair(g):
     # 整體照：橫拍優先（直拍多半是近拍），再挑讀到刻度數字最少的
     whole = named_w[0] if named_w else min(g, key=lambda x: (x["portrait"], x["nums"], x["t"]))
     # 量尺照：一戶有兩間浴室，挑「拍攝順序最接近整體照」的那張，才會是同一間
-    near = lambda x: (abs(pos[id(x)] - pos[id(whole)]), -x["nums"])
+    near = lambda x: (x["content"] != whole["content"], abs(pos[id(x)] - pos[id(whole)]), -x["nums"])
     det = named_d or sorted([x for x in g if x is not whole and x["tape"]], key=near) \
         or sorted([x for x in g if x is not whole and x["portrait"]], key=near) \
         or sorted([x for x in g if x is not whole], key=near)
