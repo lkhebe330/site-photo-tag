@@ -309,19 +309,36 @@ def split_baths(info):
         return [("", xs)]
     return [("第一間", xs[:i + 1]), ("第二間", xs[i + 1:])]
 
-def pick_rows(info):
-    """每間浴室挑 1 張整體（沒量尺、優先橫拍）＋1 張量尺細節，一間一頁。"""
+def pick_pair(g):
+    g = sorted(g, key=lambda x: x["t"])
+    overall = [x for x in g if not x["tape"] and not x["portrait"]] or [x for x in g if not x["tape"]] or g
+    whole = overall[0]
+    det = [x for x in g if x is not whole and x["tape"]] or [x for x in g if x is not whole and x["portrait"]] \
+        or [x for x in g if x is not whole]
+    score = (not whole["tape"]) + (not whole["portrait"]) + (bool(det) and det[0]["tape"]) * 2 + bool(det)
+    return score, [("整體", whole)] + ([("量尺", det[0])] if det else [])
+
+
+def pick_rows(info, pages=2):
+    """挑 2 間不同的浴室（不同戶，或同戶不同的主浴／次浴），每間 1 張整體＋1 張量尺，一間一頁。"""
+    rooms = {}
+    for x in info:
+        tag = bath_key(x["content"]) or x.get("bath", "")
+        rooms.setdefault((x["unit"], tag), []).append(x)
+    if len(rooms) < pages:  # 只有一間的照片：照時間切
+        only = next(iter(rooms.values()), [])
+        rooms = {(info[0]["unit"] if info else "", k): g for k, g in split_baths(only)}
+    cand = []
+    for key, g in rooms.items():
+        score, pair = pick_pair(g)
+        cand.append((-score, min(x["t"] for x in g), key, pair))
+    cand.sort(key=lambda c: (c[0], c[1]))
+    chosen = sorted(cand[:pages], key=lambda c: c[1])
     rows, used = [], 0
-    for k, g in split_baths(info):
-        g = sorted(g, key=lambda x: x["t"])
-        overall = [x for x in g if not x["tape"] and not x["portrait"]] or [x for x in g if not x["tape"]] or g
-        whole = overall[0]
-        det = [x for x in g if x is not whole and x["tape"]] or [x for x in g if x is not whole and x["portrait"]] \
-            or [x for x in g if x is not whole]
-        pair = [("整體", whole)] + ([("量尺", det[0])] if det else [])
+    for _, _, (unit, tag), pair in chosen:
         for label, x in pair:
-            rows.append({"desc": x["content"], "photos": [x["img"]], "label": f"{k} {label}".strip(),
-                         "name": x["path"].name})
+            rows.append({"desc": x["content"], "photos": [x["img"]],
+                         "label": f"{unit}{tag} {label}".strip(), "name": x["path"].name})
             used += 1
         if len(pair) == 1:
             rows.append({"desc": "", "photos": [], "label": "", "name": ""})
@@ -365,25 +382,17 @@ def process(folder, s, force=False):
     for x in info:
         if not x["unit"] and known:
             x["unit"] = min(known, key=lambda k: abs((k["t"] - x["t"]).total_seconds()))["unit"]
-    units = {}
-    for x in info:
-        units.setdefault(x["unit"], []).append(x)
     stop = stop_point(folder.name, info)
-    results = []
-    for u in sorted(units):
-        g = units[u]
-        rows, used = pick_rows(g)
-        dates = sorted(x["date"] for x in g if x["date"])
-        head = {"proj": s["工程名稱"], "lic": s["建造執照號碼"], "con": s["承攬廠商"], "stop": stop,
-                "date": dates[0] if dates else g[0]["t"].strftime("%Y-%m-%d")}
-        name = f"施工紀錄照片-{folder.name}" + (f"-{u}" if len(units) > 1 and u else "") + ".docx"
-        out = folder / name
-        print(f"  [{u or '未知戶別'}] 檢查停留點：{stop}，{len(g)} 張")
-        for r in [r for r in rows if r["name"]]:
-            print(f"    選用 {r['label']}：{r['name']}（{r['desc']}）")
-        n = build_docx(head, rows, out)
-        results.append(f"{name}（{n} 頁，選 {used} 張）")
-    return "\n  ".join(results)
+    rows, used = pick_rows(info)
+    dates = sorted(x["date"] for x in info if x["date"])
+    head = {"proj": s["工程名稱"], "lic": s["建造執照號碼"], "con": s["承攬廠商"], "stop": stop,
+            "date": dates[0] if dates else info[0]["t"].strftime("%Y-%m-%d")}
+    out = folder / f"施工紀錄照片-{folder.name}.docx"
+    print(f"  檢查停留點：{stop}")
+    for r in [r for r in rows if r["name"]]:
+        print(f"  選用 {r['label']}：{r['name']}（{r['desc']}）")
+    n = build_docx(head, rows, out)
+    return f"{out.name}（{n} 頁，從 {len(photos)} 張選 {used} 張）"
 
 
 def main():
