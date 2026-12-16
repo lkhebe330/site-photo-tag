@@ -123,8 +123,10 @@ def read_watermark(img):
             tm = f"{int(m.group(1)):02d}:{m.group(2)}"
             break
     # 量尺上的刻度會被讀成一長串數字
-    tape = any(re.search(r"\d{10,}", l.replace(" ", "")) for l in lines)
-    return {"content": content, "location": loc, "date": date, "time": tm, "tape": tape}
+    # 拍得斜或遠時只會讀到零碎的數字（像「56」「2345」），整行只有數字的就算量尺刻度
+    nums = sum(1 for l in lines if re.fullmatch(r"[\d\s.,]{2,}", l) or re.search(r"\d{10,}", l.replace(" ", "")))
+    tape = nums > 0
+    return {"content": content, "location": loc, "date": date, "time": tm, "tape": tape, "nums": nums}
 
 
 def exif_time(path):
@@ -266,6 +268,9 @@ def parse_loc(loc):
 
 def stop_point(name, info):
     """檢查停留點＝<棟>棟-<樓>F-<資料夾名>；資料夾名已經以「X棟」開頭就直接用。"""
+    m = re.match(r"^([A-Z])棟[-－\s]?(B?\d{1,2}F)[-－\s]?(.*)$", name)
+    if m:  # A棟3F降版配管 -> A棟-3F-降版配管
+        return f"{m.group(1)}棟-{m.group(2)}" + (f"-{m.group(3)}" if m.group(3) else "")
     if re.match(r"^[A-Z]棟", name):
         return name
     locs = [parse_loc(x["location"]) for x in info]
@@ -311,9 +316,10 @@ def split_baths(info):
 
 def pick_pair(g):
     g = sorted(g, key=lambda x: x["t"])
-    overall = [x for x in g if not x["tape"] and not x["portrait"]] or [x for x in g if not x["tape"]] or g
-    whole = overall[0]
-    det = [x for x in g if x is not whole and x["tape"]] or [x for x in g if x is not whole and x["portrait"]] \
+    # 整體照：讀到的刻度數字最少、橫拍優先
+    whole = min(g, key=lambda x: (x["nums"], x["portrait"], x["t"]))
+    det = sorted([x for x in g if x is not whole and x["tape"]], key=lambda x: (-x["nums"], x["t"]))
+    det = det or [x for x in g if x is not whole and x["portrait"]] \
         or [x for x in g if x is not whole]
     score = (not whole["tape"]) + (not whole["portrait"]) + (bool(det) and det[0]["tape"]) * 2 + bool(det)
     return score, [("整體", whole)] + ([("量尺", det[0])] if det else [])
