@@ -284,6 +284,10 @@ def process(folder, s, force=False):
 
 
 def main():
+    try:
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:
+        pass
     s = load_settings()
     args = [a for a in sys.argv[1:] if not a.startswith("-")]
     force = "--force" in sys.argv
