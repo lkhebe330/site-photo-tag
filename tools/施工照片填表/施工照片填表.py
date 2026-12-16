@@ -118,7 +118,9 @@ def read_watermark(img):
         if m:
             tm = f"{int(m.group(1)):02d}:{m.group(2)}"
             break
-    return {"content": content, "location": loc, "date": date, "time": tm}
+    # 量尺上的刻度會被讀成一長串數字
+    tape = any(re.search(r"\d{10,}", l.replace(" ", "")) for l in lines)
+    return {"content": content, "location": loc, "date": date, "time": tm, "tape": tape}
 
 
 def exif_time(path):
@@ -247,6 +249,60 @@ def build_docx(head, rows, out):
     return len(pages)
 
 
+def parse_loc(loc):
+    """4FA1 -> ("A", "4")；OCR 偶爾多讀一個數字（24FA5），取最後一碼或兩碼合理的樓層。"""
+    m = re.search(r"(B?\d{1,3})F([A-Z])", loc.upper())
+    if not m:
+        return None
+    fl = m.group(1)
+    if not fl.startswith("B") and int(fl) > 30:
+        fl = fl[-1]
+    return m.group(2), fl
+
+
+def stop_point(name, info):
+    """檢查停留點＝<棟>棟-<樓>F-<資料夾名>；資料夾名已經以「X棟」開頭就直接用。"""
+    if re.match(r"^[A-Z]棟", name):
+        return name
+    locs = [parse_loc(x["location"]) for x in info]
+    locs = [l for l in locs if l]
+    if not locs:
+        return name
+    b, fl = max(set(locs), key=locs.count)
+    return f"{b}棟-{fl}F-{name}"
+
+
+def bath_key(content):
+    for k in ("主浴", "次浴", "客浴", "公浴"):
+        if k in content:
+            return k
+    return re.sub(r"[(（].*?[)）]", "", content) or "其他"
+
+
+def pick_rows(info):
+    """每間浴室（依施工內容括號裡的主浴／次浴分）挑 1 張整體＋1 張量尺細節，一間一頁。"""
+    groups = {}
+    for x in info:
+        groups.setdefault(bath_key(x["content"]), []).append(x)
+    order = sorted(groups, key=lambda k: (k != "主浴", k != "次浴", min(x["t"] for x in groups[k])))
+    rows, used = [], 0
+    for k in order:
+        g = groups[k]
+        overall = [x for x in g if not x["tape"] and not x["portrait"]] or [x for x in g if not x["tape"]] or g
+        whole = overall[0]
+        loc = whole["location"]
+        det = [x for x in g if x is not whole and x["tape"]] or [x for x in g if x is not whole and x["portrait"]] \
+            or [x for x in g if x is not whole]
+        det.sort(key=lambda x: (x["location"] != loc, x["t"]))
+        pair = [("整體", whole)] + ([("量尺", det[0])] if det else [])
+        for label, x in pair:
+            rows.append({"desc": x["content"], "photos": [x["img"]], "label": f"{k} {label}", "name": x["path"].name})
+            used += 1
+        if len(pair) == 1:
+            rows.append({"desc": "", "photos": [], "label": "", "name": ""})
+    return rows, used
+
+
 # ---------------- 一個資料夾 ----------------
 def process(folder, s, force=False):
     photos = sorted(p for p in folder.iterdir() if p.is_file() and p.suffix.lower() in EXTS)
@@ -271,20 +327,16 @@ def process(folder, s, force=False):
         info.append({"path": p, "img": img, "portrait": img.height > img.width, "t": t, **wm})
         print(f"  {p.name}: {wm['content'] or '（沒讀到施工內容）'}  {wm['location']}  {wm['date']} {wm['time']}")
     info.sort(key=lambda x: (x["t"], x["path"].name))
-    rows, i = [], 0
-    while i < len(info):
-        a = info[i]
-        if a["portrait"] and i + 1 < len(info) and info[i + 1]["portrait"] and info[i + 1]["content"] == a["content"]:
-            rows.append({"desc": a["content"], "photos": [a["img"], info[i + 1]["img"]]})
-            i += 2
-        else:
-            rows.append({"desc": a["content"], "photos": [a["img"]]})
-            i += 1
+    rows, used = pick_rows(info)
     dates = sorted(x["date"] for x in info if x["date"])
-    head = {"proj": s["工程名稱"], "lic": s["建造執照號碼"], "con": s["承攬廠商"], "stop": folder.name,
+    head = {"proj": s["工程名稱"], "lic": s["建造執照號碼"], "con": s["承攬廠商"],
+            "stop": stop_point(folder.name, info),
             "date": dates[0] if dates else info[0]["t"].strftime("%Y-%m-%d")}
+    print(f"  檢查停留點：{head['stop']}")
+    for r in rows:
+        print(f"  選用 {r['label']}：{r['name']}（{r['desc']}）")
     n = build_docx(head, rows, out)
-    return f"{out.name}（{n} 頁、{len(photos)} 張）"
+    return f"{out.name}（{n} 頁，從 {len(photos)} 張選 {used} 張）"
 
 
 def main():
