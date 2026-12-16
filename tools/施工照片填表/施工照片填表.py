@@ -1,0 +1,302 @@
+r"""施工照片填表：把 NAS 資料夾裡的 Timeprint 照片自動排成 Word 查驗表。
+
+資料夾規則（照片根目錄見 設定.json 的 "照片根目錄"）：
+    照片根目錄\<檢查停留點>\*.jpg   例：A棟-4F柱牆-室內給排水配管\
+每個子資料夾產生一份「施工紀錄照片-<子資料夾名>.docx」放在同一個子資料夾。
+已經有 Word 而且沒有新照片的資料夾會跳過；要重做就把 Word 刪掉。
+
+用法：py 施工照片填表.py            （處理全部子資料夾）
+      py 施工照片填表.py <資料夾>   （只處理這一個）
+"""
+import io
+import json
+import re
+import sys
+import zipfile
+from datetime import datetime
+from pathlib import Path
+from xml.sax.saxutils import escape
+
+from PIL import Image, ImageOps
+
+HERE = Path(__file__).resolve().parent
+TEMPLATE = HERE / "範本.docx"
+SETTINGS = HERE / "設定.json"
+DEFAULT = {
+    "照片根目錄": r"D:\施工照片填表",
+    "工程名稱": "",
+    "建造執照號碼": "",
+    "承攬廠商": "",
+}
+EXTS = {".jpg", ".jpeg", ".png", ".heic", ".webp"}
+
+try:
+    from pillow_heif import register_heif_opener
+    register_heif_opener()
+except ImportError:
+    pass
+
+# RapidOCR 常輸出簡體字，轉回繁體（只列工地常見字）
+S2T = str.maketrans({
+    "内": "內", "号": "號", "铺": "鋪", "项": "項", "筑": "築", "电": "電", "协": "協", "线": "線",
+    "头": "頭", "门": "門", "窗": "窗", "厅": "廳", "庁": "廳", "廰": "廳", "层": "層", "楼": "樓",
+    "厨": "廚", "卫": "衛", "浴": "浴", "厕": "廁", "阳": "陽", "台": "台", "灯": "燈", "开": "開",
+    "关": "關", "盖": "蓋", "钢": "鋼", "铁": "鐵", "铝": "鋁", "铜": "銅", "钉": "釘", "砖": "磚",
+    "墙": "牆", "壁": "壁", "板": "板", "顶": "頂", "梁": "樑", "柱": "柱", "测": "測", "试": "試",
+    "压": "壓", "检": "檢", "验": "驗", "装": "裝", "设": "設", "备": "備", "给": "給", "排": "排",
+    "管": "管", "沟": "溝", "截": "截", "风": "風", "机": "機", "热": "熱", "气": "氣", "预": "預",
+    "埋": "埋", "绑": "綁", "扎": "紮", "灌": "灌", "浆": "漿", "泥": "泥", "涂": "塗", "层": "層",
+    "防": "防", "漏": "漏", "缝": "縫", "粘": "黏", "贴": "貼", "饰": "飾", "柜": "櫃", "镜": "鏡",
+    "龙": "龍", "阀": "閥", "表": "表", "箱": "箱", "盘": "盤", "弯": "彎", "接": "接", "孔": "孔",
+    "楼": "樓", "梯": "梯", "间": "間", "厢": "廂", "储": "儲", "车": "車", "库": "庫", "园": "園",
+    "复": "復", "层": "層", "图": "圖", "面": "面", "实": "實", "际": "際", "尺": "尺", "寸": "寸",
+    "确": "確", "认": "認", "处": "處", "进": "進", "场": "場", "补": "補", "强": "強", "铺": "鋪",
+})
+
+
+def load_settings():
+    s = dict(DEFAULT)
+    if SETTINGS.exists():
+        s.update(json.loads(SETTINGS.read_text(encoding="utf-8")))
+    else:
+        SETTINGS.write_text(json.dumps(DEFAULT, ensure_ascii=False, indent=2), encoding="utf-8")
+    return s
+
+
+# ---------------- 浮水印 ----------------
+_ocr = None
+
+
+def ocr_lines(img):
+    global _ocr
+    if _ocr is None:
+        from rapidocr_onnxruntime import RapidOCR
+        _ocr = RapidOCR()
+    im = img.copy()
+    im.thumbnail((2400, 2400))
+    b = io.BytesIO()
+    im.save(b, "JPEG", quality=92)
+    res, _ = _ocr(b.getvalue())
+    return [r[1].translate(S2T) for r in (res or [])]
+
+
+def after_label(lines, keys):
+    for ln in lines:
+        t = ln.replace(" ", "")
+        for k in keys:
+            i = t.find(k)
+            if i >= 0:
+                v = t[i + len(k):].lstrip(":：;；.,。·")
+                if v:
+                    return v
+    return ""
+
+
+def tidy_content(v):
+    v = v.replace("（", "(").replace("）", ")")
+    if v.count("(") > v.count(")"):
+        v += ")"
+    return v
+
+
+def read_watermark(img):
+    lines = ocr_lines(img)
+    joined = "".join(l.replace(" ", "") for l in lines)
+    content = tidy_content(after_label(lines, ["施工內容", "工內容", "內容"]))
+    loc = after_label(lines, ["施工位置", "工位置"])
+    date = ""
+    m = re.search(r"(\d{1,2})月(\d{1,2}),?(20\d\d)", joined)
+    if m:
+        date = f"{m.group(3)}-{int(m.group(1)):02d}-{int(m.group(2)):02d}"
+    tm = ""
+    for ln in lines:
+        m = re.match(r"\s*([01]?\d|2[0-3])\s*[:：.]\s*([0-5]\d)(?!\d)", ln)
+        if m:
+            tm = f"{int(m.group(1)):02d}:{m.group(2)}"
+            break
+    return {"content": content, "location": loc, "date": date, "time": tm}
+
+
+def exif_time(path):
+    try:
+        ex = Image.open(path).getexif()
+        v = ex.get_ifd(0x8769).get(36867) or ex.get(306)
+        if v:
+            return datetime.strptime(str(v)[:19], "%Y:%m:%d %H:%M:%S")
+    except Exception:
+        pass
+    return None
+
+
+# ---------------- Word ----------------
+def esc(s):
+    return escape(str(s or ""), {'"': "&quot;", "'": "&#39;"})
+
+
+def run(t, rpr=""):
+    return f'<w:r><w:rPr>{rpr}</w:rPr><w:t xml:space="preserve">{esc(t)}</w:t></w:r>'
+
+
+KAI = '<w:rFonts w:ascii="標楷體" w:eastAsia="標楷體" w:hAnsi="標楷體" w:hint="eastAsia"/>'
+NB = '<w:tcBorders><w:top w:val="nil"/><w:left w:val="nil"/><w:bottom w:val="nil"/><w:right w:val="nil"/></w:tcBorders>'
+BB = ('<w:tcBorders><w:top w:val="single" w:sz="4" w:space="0" w:color="auto"/>'
+      '<w:bottom w:val="single" w:sz="4" w:space="0" w:color="auto"/></w:tcBorders>')
+UB = ('<w:tcBorders><w:top w:val="nil"/><w:left w:val="nil"/>'
+      '<w:bottom w:val="single" w:sz="4" w:space="0" w:color="auto"/><w:right w:val="nil"/></w:tcBorders>')
+S28 = '<w:rFonts w:hint="eastAsia"/><w:sz w:val="28"/><w:szCs w:val="28"/>'
+RN = '<w:rFonts w:hint="eastAsia"/><w:noProof/>'
+TINY = ('<w:pPr><w:snapToGrid w:val="0"/><w:spacing w:before="0" w:after="0" w:line="20" w:lineRule="exact"/>'
+        '<w:rPr><w:sz w:val="2"/><w:szCs w:val="2"/></w:rPr></w:pPr>')
+
+
+def tr(h, cells):
+    return f'<w:tr><w:trPr><w:cantSplit/><w:trHeight w:val="{h}"/><w:jc w:val="center"/></w:trPr>{cells}</w:tr>'
+
+
+def tc(w, span, pr, body):
+    gs = f'<w:gridSpan w:val="{span}"/>' if span > 1 else ""
+    return f'<w:tc><w:tcPr><w:tcW w:w="{w}" w:type="dxa"/>{gs}{pr}</w:tcPr>{body}</w:tc>'
+
+
+def p28(t):
+    return f'<w:p><w:pPr><w:spacing w:line="500" w:lineRule="exact"/></w:pPr>{run(t, S28)}</w:p>'
+
+
+def drawing(n, rid, cx, cy):
+    return (f'<w:r><w:rPr><w:noProof/></w:rPr><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0">'
+            f'<wp:extent cx="{cx}" cy="{cy}"/><wp:effectExtent l="0" t="0" r="0" b="0"/>'
+            f'<wp:docPr id="{n}" name="照片 {n}"/><wp:cNvGraphicFramePr><a:graphicFrameLocks '
+            f'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" noChangeAspect="1"/></wp:cNvGraphicFramePr>'
+            f'<a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData '
+            f'uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic '
+            f'xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr>'
+            f'<pic:cNvPr id="{n}" name="photo{n}.jpeg"/><pic:cNvPicPr><a:picLocks noChangeAspect="1"/></pic:cNvPicPr>'
+            f'</pic:nvPicPr><pic:blipFill><a:blip r:embed="{rid}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>'
+            f'<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="{cx}" cy="{cy}"/></a:xfrm><a:prstGeom prst="rect">'
+            f'<a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>')
+
+
+def build_docx(head, rows, out):
+    """rows: [{"desc": str, "photos": [PIL.Image, ...]}]"""
+    y, m, d = head["date"].split("-")
+    ry = str(int(y) - 1911)
+    media = []
+
+    def table(pair):
+        x = ('<w:tbl><w:tblPr><w:tblStyle w:val="a9"/><w:tblW w:w="9781" w:type="dxa"/><w:jc w:val="center"/>'
+             '<w:tblLayout w:type="fixed"/><w:tblLook w:val="04A0" w:firstRow="1" w:lastRow="0" w:firstColumn="1" '
+             'w:lastColumn="0" w:noHBand="0" w:noVBand="1"/></w:tblPr><w:tblGrid><w:gridCol w:w="1855"/>'
+             '<w:gridCol w:w="2923"/><w:gridCol w:w="5003"/></w:tblGrid>')
+        x += tr(558, tc(9781, 3, NB, '<w:p><w:pPr><w:pStyle w:val="aa"/><w:rPr><w:rFonts w:ascii="標楷體" '
+                        'w:eastAsia="標楷體" w:hAnsi="標楷體"/><w:b w:val="0"/></w:rPr></w:pPr>'
+                        + run(head["proj"], KAI + '<w:bCs w:val="0"/>') + '</w:p>'))
+        x += tr(292, tc(9781, 3, NB, p28("建造執照號碼：" + head["lic"]) + p28("承攬廠商：" + head["con"])
+                        + p28("檢查停留點：" + head["stop"])))
+        kr = '<w:rFonts w:ascii="標楷體" w:hAnsi="標楷體" w:cs="Times New Roman" w:hint="eastAsia"/>'
+        tnr = '<w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:cs="Times New Roman"/>'
+        x += tr(314, tc(4778, 2, UB, '<w:p>' + run("編號：" + head.get("no", ""), '<w:rFonts w:hint="eastAsia"/>') + '</w:p>')
+                + tc(5003, 1, UB, '<w:p><w:pPr><w:spacing w:line="400" w:lineRule="exact"/><w:ind w:right="520"/>'
+                     '<w:jc w:val="right"/></w:pPr>' + run("日期：", tnr) + run(f"    {ry}年   {m}月   {d}日", kr) + '</w:p>'))
+        x += tr(474, tc(1855, 1, BB, '<w:p><w:pPr><w:jc w:val="center"/></w:pPr>' + run("項目", RN) + '</w:p>')
+                + tc(7926, 2, BB, '<w:p>' + run("現況照片", RN) + '</w:p>'))
+        for it in pair:
+            lines = [l for l in it["desc"].split("\n") if l.strip()]
+            left = '<w:p><w:pPr><w:jc w:val="both"/></w:pPr>' + run("施工說明：", RN) + '</w:p>'
+            left += "".join('<w:p><w:pPr><w:jc w:val="both"/></w:pPr>' + run(l, RN) + '</w:p>' for l in lines)
+            two = len(it["photos"]) == 2
+            mw, mh = (2330000 if two else 4750000), 3420000
+            pics = ""
+            for j, im in enumerate(it["photos"]):
+                im = im.copy()
+                im.thumbnail((1800, 1800))
+                b = io.BytesIO()
+                im.save(b, "JPEG", quality=86)
+                n = len(media) + 1
+                media.append((f"rIdP{n}", f"photo{n}.jpeg", b.getvalue()))
+                w, h = im.size
+                s = min(mw / w, mh / h)
+                pics += (run("  ") if j else "") + drawing(n, f"rIdP{n}", round(w * s), round(h * s))
+            x += tr(5670, tc(1855, 1, BB, left) + tc(7926, 2, BB + '<w:vAlign w:val="center"/>',
+                    '<w:p><w:pPr><w:snapToGrid w:val="0"/><w:spacing w:before="0" w:after="0" w:line="240" '
+                    'w:lineRule="auto"/><w:jc w:val="center"/></w:pPr>' + pics + '</w:p>'))
+        return x + "</w:tbl>"
+
+    pages = [rows[i:i + 2] for i in range(0, len(rows), 2)]
+    body = "".join(
+        table(p) + (f'<w:p>{TINY}<w:r><w:rPr><w:sz w:val="2"/></w:rPr><w:br w:type="page"/></w:r></w:p>'
+                    if k < len(pages) - 1 else f'<w:p>{TINY}</w:p>')
+        for k, p in enumerate(pages))
+    tmp = out.with_name(out.name + ".tmp")
+    with zipfile.ZipFile(TEMPLATE) as zin, zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as zout:
+        for info in zin.infolist():
+            data = zin.read(info.filename)
+            if info.filename == "word/document.xml":
+                data = data.decode("utf-8").replace("{{BODY}}", body).encode("utf-8")
+            elif info.filename == "word/_rels/document.xml.rels":
+                rels = "".join(f'<Relationship Id="{r}" Type="http://schemas.openxmlformats.org/officeDocument/'
+                               f'2006/relationships/image" Target="media/{n}"/>' for r, n, _ in media)
+                data = data.decode("utf-8").replace("{{RELS}}", rels).encode("utf-8")
+            zout.writestr(info, data)
+        for _, n, data in media:
+            zout.writestr("word/media/" + n, data)
+    tmp.replace(out)
+    return len(pages)
+
+
+# ---------------- 一個資料夾 ----------------
+def process(folder, s, force=False):
+    photos = sorted(p for p in folder.iterdir() if p.is_file() and p.suffix.lower() in EXTS)
+    if not photos:
+        return None
+    out = folder / f"施工紀錄照片-{folder.name}.docx"
+    if out.exists() and not force and out.stat().st_mtime >= max(p.stat().st_mtime for p in photos):
+        return "skip"
+    info = []
+    for p in photos:
+        img = ImageOps.exif_transpose(Image.open(p)).convert("RGB")
+        wm = read_watermark(img)
+        # 排序用拍攝時間：照片 EXIF > 浮水印時間 > 檔案修改時間
+        t = exif_time(p)
+        if t is None and wm["date"] and wm["time"]:
+            try:
+                t = datetime.strptime(wm["date"] + " " + wm["time"], "%Y-%m-%d %H:%M")
+            except ValueError:
+                pass
+        if t is None:
+            t = datetime.fromtimestamp(p.stat().st_mtime)
+        info.append({"path": p, "img": img, "portrait": img.height > img.width, "t": t, **wm})
+        print(f"  {p.name}: {wm['content'] or '（沒讀到施工內容）'}  {wm['location']}  {wm['date']} {wm['time']}")
+    info.sort(key=lambda x: (x["t"], x["path"].name))
+    rows, i = [], 0
+    while i < len(info):
+        a = info[i]
+        if a["portrait"] and i + 1 < len(info) and info[i + 1]["portrait"] and info[i + 1]["content"] == a["content"]:
+            rows.append({"desc": a["content"], "photos": [a["img"], info[i + 1]["img"]]})
+            i += 2
+        else:
+            rows.append({"desc": a["content"], "photos": [a["img"]]})
+            i += 1
+    dates = sorted(x["date"] for x in info if x["date"])
+    head = {"proj": s["工程名稱"], "lic": s["建造執照號碼"], "con": s["承攬廠商"], "stop": folder.name,
+            "date": dates[0] if dates else info[0]["t"].strftime("%Y-%m-%d")}
+    n = build_docx(head, rows, out)
+    return f"{out.name}（{n} 頁、{len(photos)} 張）"
+
+
+def main():
+    s = load_settings()
+    args = [a for a in sys.argv[1:] if not a.startswith("-")]
+    force = "--force" in sys.argv
+    folders = [Path(a) for a in args] if args else sorted(
+        d for d in Path(s["照片根目錄"]).iterdir() if d.is_dir() and not d.name.startswith(("_", ".")))
+    for f in folders:
+        print(f"[{f.name}]")
+        try:
+            r = process(f, s, force)
+        except Exception as e:  # 一個資料夾失敗不影響其他
+            r = f"失敗：{e}"
+        print("  " + ("沒有照片" if r is None else "已是最新，跳過" if r == "skip" else r))
+
+
+if __name__ == "__main__":
+    main()
