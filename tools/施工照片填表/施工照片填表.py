@@ -338,13 +338,14 @@ def pick_pair(g):
     named_w = [x for x in g if "整體" in x["path"].stem]
     named_d = [x for x in g if "量尺" in x["path"].stem]
     # 整體照：習慣是先拍全景再拿捲尺量，所以挑「沒讀到刻度數字、拍得最早」的那張
-    whole = named_w[0] if named_w else min(g, key=lambda x: (x["nums"] > 0, pos[id(x)]))
+    # 整體照要拍到整間浴室：橫拍全景優先，其次沒讀到刻度數字，再其次拍得最早
+    whole = named_w[0] if named_w else min(g, key=lambda x: (x["portrait"], x["nums"] > 0, pos[id(x)]))
     # 量尺照：一戶有兩間浴室，挑「拍攝順序最接近整體照」的那張，才會是同一間
     near = lambda x: (x["content"] != whole["content"], abs(pos[id(x)] - pos[id(whole)]), -x["nums"])
     det = named_d or sorted([x for x in g if x is not whole and x["tape"]], key=near) \
         or sorted([x for x in g if x is not whole and x["portrait"]], key=near) \
         or sorted([x for x in g if x is not whole], key=near)
-    score = ("整體" in whole["path"].stem) * 10 + (not whole["portrait"]) + (not whole["tape"]) * 4 \
+    score = ("整體" in whole["path"].stem) * 10 + (not whole["portrait"]) * 6 + (not whole["tape"]) * 3 \
         + (bool(det) and det[0]["tape"]) * 2 + bool(det)
     return score, [("整體", whole)] + ([("量尺", det[0])] if det else [])
 
