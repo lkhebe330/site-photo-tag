@@ -368,16 +368,16 @@ def pick_rows(info, pages=2):
     rows, used = [], 0
     for _, _, (unit, tag), pair in chosen:
         for label, x in pair:
-            rows.append({"desc": x["content"], "photos": [x["img"]],
+            rows.append({"desc": x["content"], "photos": [x["img"]], "src": x,
                          "label": f"{unit}{tag} {label}".strip(), "name": x["path"].name})
             used += 1
         if len(pair) == 1:
-            rows.append({"desc": "", "photos": [], "label": "", "name": ""})
+            rows.append({"desc": "", "photos": [], "src": None, "label": "", "name": ""})
     return rows, used
 
 
 # ---------------- 一個資料夾 ----------------
-def process(folder, s, force=False):
+def process(folder, s, force=False, review=True):
     # 照片可以直接放，或放在 主浴\、次浴\ 子資料夾（子資料夾名稱就當作浴室）
     photos = sorted(p for p in folder.rglob("*") if p.is_file() and p.suffix.lower() in EXTS
                     and len(p.relative_to(folder).parts) <= 2)
@@ -422,8 +422,96 @@ def process(folder, s, force=False):
     print(f"  檢查停留點：{stop}")
     for r in [r for r in rows if r["name"]]:
         print(f"  選用 {r['label']}：{r['name']}（{r['desc']}）")
-    n = build_docx(head, rows, out)
-    return f"{out.name}（{n} 頁，從 {len(photos)} 張選 {used} 張）"
+    if not review:
+        n = build_docx(head, rows, out)
+        return f"{out.name}（{n} 頁，從 {len(photos)} 張選 {used} 張）"
+    return review_and_build(folder, head, rows, info, out)
+
+# ---------------- 最後檢查畫面 ----------------
+def review_and_build(folder, head, rows, info, out):
+    """開瀏覽器給人檢查：可以換照片、改施工說明和表頭，按「產生 Word」才存檔。"""
+    import threading
+    import webbrowser
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+    thumbs = []
+    for x in info:
+        im = x["img"].copy()
+        im.thumbnail((640, 640))
+        b = io.BytesIO()
+        im.save(b, "JPEG", quality=82)
+        thumbs.append(b.getvalue())
+    idx = {id(x): i for i, x in enumerate(info)}
+    data = {
+        "head": {"stop": head["stop"], "date": head["date"], "no": head.get("no", "")},
+        "photos": [{"name": x["path"].name, "unit": x["unit"], "time": x["t"].strftime("%m/%d %H:%M"),
+                    "content": x["content"], "tape": bool(x["tape"]), "portrait": bool(x["portrait"])} for x in info],
+        "rows": [{"desc": r["desc"], "photo": idx.get(id(r["src"])) if r.get("src") else None} for r in rows],
+    }
+    page = (HERE / "檢查畫面.html").read_text(encoding="utf-8").replace(
+        "__DATA__", json.dumps(data, ensure_ascii=False).replace("<", "\\u003c"))
+    result = {}
+    done = threading.Event()
+
+    class H(BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+        def send(self, code, body, ctype):
+            self.send_response(code)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def do_GET(self):
+            if self.path == "/":
+                return self.send(200, page.encode("utf-8"), "text/html; charset=utf-8")
+            if self.path.startswith("/img/"):
+                try:
+                    return self.send(200, thumbs[int(self.path[5:])], "image/jpeg")
+                except (ValueError, IndexError):
+                    pass
+            self.send(404, b"", "text/plain")
+
+        def do_POST(self):
+            body = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
+            if self.path == "/cancel":
+                result["msg"] = "已取消，沒有產生 Word"
+                self.send(200, b'{"ok":true}', "application/json")
+                done.set()
+                return
+            try:
+                h = dict(head)
+                h.update({k: str(body["head"].get(k, "")).strip() for k in ("stop", "date", "no")})
+                if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", h["date"]):
+                    raise ValueError("日期格式不對")
+                new_rows = []
+                for r in body["rows"]:
+                    p = r.get("photo")
+                    new_rows.append({"desc": str(r.get("desc", "")),
+                                     "photos": [info[int(p)]["img"]] if p is not None else []})
+                n = build_docx(h, new_rows, out)
+                result["msg"] = f"{out.name}（{n} 頁，已檢查）"
+                self.send(200, json.dumps({"ok": True, "file": out.name}, ensure_ascii=False).encode("utf-8"),
+                          "application/json")
+                done.set()
+            except PermissionError:
+                self.send(200, json.dumps({"ok": False, "error": "Word 檔正在開著，請先關掉再按一次"},
+                                          ensure_ascii=False).encode("utf-8"), "application/json")
+            except Exception as e:
+                self.send(200, json.dumps({"ok": False, "error": str(e)}, ensure_ascii=False).encode("utf-8"),
+                          "application/json")
+
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), H)
+    url = f"http://127.0.0.1:{srv.server_address[1]}/"
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    print(f"  已開啟檢查畫面：{url}")
+    print("  在瀏覽器確認後按「產生 Word」（這個黑色視窗先不要關）")
+    webbrowser.open(url)
+    done.wait()
+    srv.shutdown()
+    return result.get("msg", "")
 
 
 def main():
@@ -448,7 +536,7 @@ def main():
     for f in folders:
         print(f"[{f.name}]")
         try:
-            r = process(f, s, force)
+            r = process(f, s, force, review="--auto" not in sys.argv)
         except Exception as e:  # 一個資料夾失敗不影響其他
             r = f"失敗：{e}"
         print("  " + ("沒有照片" if r is None else "已是最新，跳過" if r == "skip" else r))

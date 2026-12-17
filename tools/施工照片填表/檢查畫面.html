@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>施工照片填表－最後檢查</title>
+<style>
+:root{--bg:#eceef1;--card:#fff;--ink:#1d2025;--mute:#646b75;--line:#d9dde3;--acc:#e2571c;--ok:#1d7a46;--bad:#b3261e}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Microsoft JhengHei","Noto Sans TC",sans-serif;padding-bottom:90px}
+header{background:#fff;border-bottom:1px solid var(--line);padding:14px 20px}
+h1{font-size:22px;margin:0 0 4px}header p{margin:0;color:var(--mute);font-size:14px}
+main{max-width:1200px;margin:0 auto;padding:16px 20px;display:grid;gap:16px}
+.card{background:var(--card);border-radius:12px;padding:16px;box-shadow:0 1px 3px #0001}
+.head{display:grid;grid-template-columns:2fr 1fr 1fr;gap:12px}
+label{display:block;font-size:14px;color:var(--mute);margin-bottom:4px}
+input,textarea{width:100%;font:inherit;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:#f7f8fa}
+textarea{min-height:60px;resize:vertical}
+.pages{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+@media(max-width:900px){.pages,.head{grid-template-columns:1fr}}
+.page h2{font-size:17px;margin:0 0 10px;display:flex;justify-content:space-between}
+.slot{display:grid;grid-template-columns:200px 1fr;gap:12px;border-top:1px solid var(--line);padding:12px 0}
+.slot .ph{position:relative;background:#222;border-radius:8px;overflow:hidden;height:200px;display:grid;place-items:center;cursor:pointer}
+.slot .ph img{max-width:100%;max-height:200px}
+.slot .ph span{position:absolute;left:6px;top:6px;background:#000a;color:#fff;font-size:12px;padding:2px 6px;border-radius:4px}
+.slot b{font-size:15px}
+button{font:inherit;border:1px solid var(--line);background:#fff;border-radius:8px;padding:8px 14px;cursor:pointer;min-height:40px}
+button.pri{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:700}
+.bar{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid var(--line);padding:12px 20px;display:flex;justify-content:space-between;align-items:center;gap:10px}
+#msg{color:var(--mute)}#msg.ok{color:var(--ok);font-weight:700}#msg.bad{color:var(--bad)}
+dialog{width:min(1100px,95vw);max-height:90vh;border:0;border-radius:12px;padding:0}
+dialog .top{position:sticky;top:0;background:#fff;padding:12px 16px;border-bottom:1px solid var(--line);display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;padding:16px}
+.grid figure{margin:0;cursor:pointer;border:2px solid transparent;border-radius:8px;overflow:hidden;background:#f3f4f6}
+.grid figure:hover{border-color:var(--acc)}
+.grid img{width:100%;height:150px;object-fit:cover;display:block}
+.grid figcaption{font-size:12px;padding:4px 6px;color:var(--mute)}
+.tag{display:inline-block;font-size:11px;padding:0 5px;border-radius:4px;background:#fde8dd;color:#a33d10;margin-left:4px}
+</style></head><body>
+<header><h1>施工照片填表－最後檢查</h1><p>確認照片和文字，點照片可以換一張，改完按右下角「產生 Word」。</p></header>
+<main>
+<section class="card head">
+<div><label for="stop">檢查停留點</label><input id="stop"></div>
+<div><label for="date">日期</label><input id="date" type="date"></div>
+<div><label for="no">編號（選填）</label><input id="no"></div>
+</section>
+<section class="pages" id="pages"></section>
+</main>
+<div class="bar"><span id="msg">確認無誤後按「產生 Word」</span><div><button id="cancel">不產生，關閉</button> <button class="pri" id="go">產生 Word</button></div></div>
+<dialog id="dlg"><div class="top"><b id="dlgT">換照片</b>
+<label style="margin:0"><input type="checkbox" id="fUnit" checked style="width:auto"> 只看同一戶</label>
+<label style="margin:0"><input type="checkbox" id="fTape" style="width:auto"> 只看有量尺</label>
+<button id="none">這格不放照片</button><button id="close">取消</button></div><div class="grid" id="grid"></div></dialog>
+<script>
+{
+const D=__DATA__;
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+$("#stop").value=D.head.stop;$("#date").value=D.head.date;$("#no").value=D.head.no||"";
+const rows=D.rows; // [{label,desc,photo}] 4 筆，每 2 筆一頁
+function render(){
+  let h="";
+  for(let p=0;p<rows.length;p+=2){
+    h+=`<div class="card page"><h2>第 ${p/2+1} 頁</h2>`;
+    for(const i of [p,p+1]){const r=rows[i];if(!r)continue;const ph=r.photo!=null?D.photos[r.photo]:null;
+      h+=`<div class="slot"><div class="ph" data-i="${i}" title="點一下換照片">${ph?`<img src="/img/${r.photo}" alt=""><span>${esc(ph.unit)} ${esc(ph.time)}${ph.tape?" 有量尺":""}</span>`:'<span>（沒有照片，點一下選）</span>'}</div>
+      <div><b>${i%2?"量尺細節":"整體"}</b>${ph?`<div style="font-size:13px;color:var(--mute)">${esc(ph.name)}</div>`:""}
+      <label for="d${i}" style="margin-top:8px">施工說明</label><textarea id="d${i}" data-i="${i}">${esc(r.desc)}</textarea></div></div>`}
+    h+=`</div>`}
+  $("#pages").innerHTML=h;
+}
+render();
+$("#pages").addEventListener("input",e=>{const i=e.target.dataset.i;if(i!=null)rows[i].desc=e.target.value});
+let cur=null;
+function grid(){
+  const r=rows[cur],ref=r.photo!=null?D.photos[r.photo]:null;
+  const list=D.photos.map((p,i)=>[p,i]).filter(([p])=>(!$("#fUnit").checked||!ref||p.unit===ref.unit)&&(!$("#fTape").checked||p.tape));
+  $("#grid").innerHTML=list.map(([p,i])=>`<figure data-p="${i}"><img loading="lazy" src="/img/${i}" alt=""><figcaption>${esc(p.unit)} ${esc(p.time)}${p.tape?'<span class="tag">量尺</span>':""}${p.portrait?"":'<span class="tag">橫</span>'}<br>${esc(p.content)}</figcaption></figure>`).join("")||'<p style="padding:16px">沒有符合的照片</p>';
+}
+$("#pages").addEventListener("click",e=>{const ph=e.target.closest(".ph");if(!ph)return;cur=+ph.dataset.i;$("#dlgT").textContent=`第 ${Math.floor(cur/2)+1} 頁 ${cur%2?"量尺細節":"整體"}：選一張`;grid();$("#dlg").showModal()});
+$("#fUnit").onchange=grid;$("#fTape").onchange=grid;$("#close").onclick=()=>$("#dlg").close();
+$("#none").onclick=()=>{rows[cur].photo=null;$("#dlg").close();render()};
+$("#grid").addEventListener("click",e=>{const f=e.target.closest("figure");if(!f)return;const p=+f.dataset.p;const r=rows[cur];const old=r.photo!=null?D.photos[r.photo].content:null;
+  if(!r.desc||r.desc===old)r.desc=D.photos[p].content;r.photo=p;$("#dlg").close();render()});
+async function send(path,body){const r=await fetch(path,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});return r.json()}
+$("#go").onclick=async()=>{$("#go").disabled=true;$("#msg").className="";$("#msg").textContent="產生中…";
+  try{const r=await send("/build",{head:{stop:$("#stop").value,date:$("#date").value,no:$("#no").value},rows});
+    if(r.ok){$("#msg").className="ok";$("#msg").textContent="完成！已存成 "+r.file+"，可以關掉這個分頁。";}
+    else{$("#msg").className="bad";$("#msg").textContent="失敗："+r.error;$("#go").disabled=false}}
+  catch(e){$("#msg").className="bad";$("#msg").textContent="連不到程式，黑色視窗是不是關掉了？";$("#go").disabled=false}};
+$("#cancel").onclick=async()=>{try{await send("/cancel",{})}catch(e){}$("#msg").textContent="已取消，可以關掉這個分頁。"};
+}
+</script></body></html>
