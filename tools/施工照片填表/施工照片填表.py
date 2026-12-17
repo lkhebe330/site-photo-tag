@@ -387,10 +387,26 @@ def process(folder, s, force=False, review=True):
     if outs and not force and min(o.stat().st_mtime for o in outs) >= max(p.stat().st_mtime for p in photos):
         return "skip"
     info = []
+    # 辨識結果存在資料夾裡，同一張照片第二次就不用再讀（照片換了會自動重讀）
+    cache_file = folder / "_辨識結果.json"
+    try:
+        cache = json.loads(cache_file.read_text(encoding="utf-8"))
+    except Exception:
+        cache = {}
     for p in photos:
         img = ImageOps.exif_transpose(Image.open(p)).convert("RGB")
         img.thumbnail((2400, 2400))
-        wm = read_watermark(img)
+        st = p.stat()
+        key = f"{p.relative_to(folder)}|{st.st_size}|{int(st.st_mtime)}"
+        if key in cache:
+            wm = dict(cache[key])
+        else:
+            wm = read_watermark(img)
+            cache[key] = dict(wm)
+            try:
+                cache_file.write_text(json.dumps(cache, ensure_ascii=False), encoding="utf-8")
+            except OSError:
+                pass
         if p.parent != folder and not bath_key(wm["content"]):
             wm["content"] = f"{wm['content']}({p.parent.name})" if p.parent.name in ("主浴", "次浴", "客浴", "公浴") \
                 else wm["content"]
