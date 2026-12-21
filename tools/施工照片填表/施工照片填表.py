@@ -27,6 +27,7 @@ DEFAULT = {
     "工程名稱": "",
     "建造執照號碼": "",
     "承攬廠商": "",
+    "Word存放資料夾": "",  # 空白＝Word 存在各自的照片資料夾裡；填路徑＝全部存到那個資料夾
 }
 EXTS = {".jpg", ".jpeg", ".png", ".heic", ".webp"}
 
@@ -396,6 +397,38 @@ def out_name(stop, date):
     return f"施工紀錄照片_{safe_name(stop)}_{roc_compact(date)}.docx"
 
 
+def out_dir(s, folder):
+    d = Path(s["Word存放資料夾"]) if s.get("Word存放資料夾") else folder
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
+def made_docs(s, folder):
+    """這個照片資料夾產生過的 Word（存在別的資料夾時，靠 _產生紀錄.json 找）。"""
+    found = {p for p in folder.glob("施工紀錄照片*.docx")}
+    try:
+        for x in json.loads((folder / "_產生紀錄.json").read_text(encoding="utf-8")):
+            if Path(x).is_file():
+                found.add(Path(x))
+    except Exception:
+        pass
+    return sorted(found, key=lambda p: p.stat().st_mtime)
+
+
+def remember_doc(folder, out):
+    rec = folder / "_產生紀錄.json"
+    try:
+        old = json.loads(rec.read_text(encoding="utf-8"))
+    except Exception:
+        old = []
+    if str(out) not in old:
+        old.append(str(out))
+    try:
+        rec.write_text(json.dumps(old, ensure_ascii=False, indent=1), encoding="utf-8")
+    except OSError:
+        pass
+
+
 def analyze(folder, s, progress=None, verbose=True):
     """讀浮水印、挑照片。回傳 info（每張照片的資料＋縮圖）、head、pages（每頁兩列，每列 0～2 張照片）。"""
     photos = list_photos(folder)
@@ -485,12 +518,13 @@ def process_auto(folder, s, force=False):
     photos = list_photos(folder)
     if not photos:
         return None
-    outs = list(folder.glob("施工紀錄照片*.docx"))
+    outs = made_docs(s, folder)
     if outs and not force and min(o.stat().st_mtime for o in outs) >= max(p.stat().st_mtime for p in photos):
         return "skip"
     info, head, pages = analyze(folder, s)
-    out = folder / out_name(head["stop"], head["date"])
+    out = out_dir(s, folder) / out_name(head["stop"], head["date"])
     n = build_from_pages(head, pages, info, out)
+    remember_doc(folder, out)
     return f"{out.name}（{n} 頁）"
 
 
@@ -509,7 +543,7 @@ def run_app(root, s, preselect=()):
         out = []
         for d in sorted(x for x in root.iterdir() if x.is_dir() and not x.name.startswith(("_", "."))):
             ph = list_photos(d)
-            docs = sorted(d.glob("施工紀錄照片*.docx"), key=lambda p: p.stat().st_mtime)
+            docs = made_docs(s, d)
             newest = max((p.stat().st_mtime for p in ph), default=0)
             st = "沒有照片" if not ph else "還沒產生" if not docs else \
                 "有新照片" if newest > docs[-1].stat().st_mtime else "已產生"
@@ -563,7 +597,8 @@ def run_app(root, s, preselect=()):
                 return self.reply(body=page.encode("utf-8"), ctype="text/html; charset=utf-8")
             if path == "/api/folders":
                 return self.reply({"folders": folders(), "proj": s["工程名稱"], "lic": s["建造執照號碼"],
-                                   "con": s["承攬廠商"]})
+                                   "con": s["承攬廠商"], "root": str(root),
+                                   "outdir": s.get("Word存放資料夾") or ""})
             if path == "/api/status":
                 with lock:
                     return self.reply({n: {k: j.get(k) for k in ("state", "done", "total", "error")}
@@ -613,10 +648,11 @@ def run_app(root, s, preselect=()):
                     if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", h["date"]):
                         raise ValueError("日期格式不對")
                     fn = safe_name(str(body.get("file") or out_name(h["stop"], h["date"])).removesuffix(".docx"))
-                    out = root / name / (fn + ".docx")
+                    out = out_dir(s, root / name) / (fn + ".docx")
                     n = build_from_pages(h, body.get("pages") or [], j["info"], out)
-                    print(f"[{name}] 已存成 {out.name}（{n} 頁）")
-                    return self.reply({"ok": True, "file": out.name, "pages": n})
+                    remember_doc(root / name, out)
+                    print(f"[{name}] 已存成 {out}（{n} 頁）")
+                    return self.reply({"ok": True, "file": out.name, "dir": str(out.parent), "pages": n})
                 except PermissionError:
                     return self.reply({"ok": False, "error": "同名的 Word 正開著，請先關掉再按一次"})
                 except Exception as e:

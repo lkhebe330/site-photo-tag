@@ -93,7 +93,7 @@
 <main>
   <section class="card" id="pick">
     <h2>1. 選要產生 Word 的資料夾</h2>
-    <p class="hint">每個資料夾會產生一份 Word，存在那個資料夾裡。「還沒產生」和「有新照片」的已先幫你勾好，可以自己改。</p>
+    <p class="hint" id="where"></p><p class="hint">每個資料夾會產生一份 Word。「還沒產生」和「有新照片」的已先幫你勾好，可以自己改。</p>
     <table class="list"><thead><tr><th style="width:34px"><input type="checkbox" id="all" title="全選"></th><th>資料夾（檢查停留點）</th><th>照片</th><th>狀態</th><th>已有的 Word</th></tr></thead><tbody id="flist"><tr><td colspan="5">讀取中…</td></tr></tbody></table>
     <div class="row-btns"><button class="pri" id="start">開始排版</button><span class="hint" id="pickmsg" style="margin:0"></span></div>
   </section>
@@ -127,6 +127,7 @@ const autoName = h => `施工紀錄照片_${safe(h.stop)}_${rocC(h.date)}`;
 async function loadFolders() {
   const r = await api("/api/folders");
   META = r; FOLDERS = r.folders;
+  $("#where").innerHTML = `照片：${esc(r.root)}<br>Word 存到：${esc(r.outdir || "各自的照片資料夾裡")}`;
   const cls = {"還沒產生":"todo","有新照片":"new","已產生":"done"};
   $("#flist").innerHTML = FOLDERS.length ? FOLDERS.map((f, i) => {
     const on = f.pre || (!FOLDERS.some(x => x.pre) && (f.status === "還沒產生" || f.status === "有新照片"));
@@ -284,7 +285,7 @@ async function build(name) {
   const msg = name === cur ? $("#bmsg") : null;
   if (msg) { msg.className = "msg"; msg.textContent = "產生中…"; }
   const r = await api("/api/build", {folder:name, head:d.head, pages:d.pages, file:d.base});
-  if (r.ok) { j.saved = true; if (msg) { msg.className = "msg ok"; msg.textContent = `✓ 已存到資料夾「${name}」：${r.file}（${r.pages} 頁）`; } }
+  if (r.ok) { j.saved = true; if (msg) { msg.className = "msg ok"; msg.textContent = `✓ 已存成 ${r.dir}\\${r.file}（${r.pages} 頁）`; } }
   else if (msg) { msg.className = "msg err"; msg.textContent = "沒存成：" + r.error; }
   renderTabs();
   return r;
