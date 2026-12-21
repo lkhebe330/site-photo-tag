@@ -1,9 +1,11 @@
 r"""施工照片填表：把 NAS 資料夾裡的 Timeprint 照片自動排成 Word 查驗表。
 
-資料夾規則（照片根目錄見 設定.json 的 "照片根目錄"）：
-    照片根目錄\<檢查停留點>\*.jpg   例：A棟-4F柱牆-室內給排水配管\
-每個子資料夾產生一份「施工紀錄照片-<子資料夾名>.docx」放在同一個子資料夾。
-已經有 Word 而且沒有新照片的資料夾會跳過；要重做就把 Word 刪掉。
+資料夾規則（見 設定.json）：
+    照片根目錄底下，每個「直接放照片的資料夾」產生一份 Word，可以分好幾層，
+    例：裝修工程\3F\A棟\排水\*.jpg → 檢查停留點 A棟-3F-排水。
+    路徑可以寫相對位置（從「施工照片填表」資料夾算起），各台電腦磁碟代號不同也能用。
+    Word存放資料夾 可以用 {1}、{2}… 代表照片資料夾的第 1、2… 層名稱，
+    例：..\..\..\工務\000.自主檢查\{1}\機電\{2} → 000.自主檢查\3F\機電\A棟。
 
 用法：py 施工照片填表.py            （處理全部子資料夾）
       py 施工照片填表.py <資料夾>   （只處理這一個）
@@ -23,11 +25,11 @@ HERE = Path(__file__).resolve().parent
 TEMPLATE = HERE / "範本.docx"
 SETTINGS = HERE / "設定.json"
 DEFAULT = {
-    "照片根目錄": "",  # 空白＝程式資料夾的上一層（放在 NAS 共用資料夾時，各台電腦磁碟代號不同也能用）
+    "照片根目錄": "",  # 空白＝程式資料夾的上一層；相對路徑從「施工照片填表」資料夾算起
     "工程名稱": "",
     "建造執照號碼": "",
     "承攬廠商": "",
-    "Word存放資料夾": "",  # 空白＝Word 存在各自的照片資料夾裡；填路徑＝全部存到那個資料夾
+    "Word存放資料夾": "",  # 空白＝存在各自的照片資料夾裡；可用 {1}{2}… 代表照片資料夾第幾層的名稱
 }
 EXTS = {".jpg", ".jpeg", ".png", ".heic", ".webp"}
 
@@ -378,10 +380,48 @@ def pick_rows(info, pages=2):
 
 
 # ---------------- 一個資料夾 ----------------
+BATHS = ("主浴", "次浴", "客浴", "公浴")
+
+
 def list_photos(folder):
-    # 照片可以直接放，或放在 主浴\、次浴\ 子資料夾（子資料夾名稱就當作浴室）
-    return sorted(p for p in folder.rglob("*") if p.is_file() and p.suffix.lower() in EXTS
-                  and len(p.relative_to(folder).parts) <= 2)
+    # 照片直接放，或放在 主浴\、次浴\ 子資料夾（子資料夾名稱就當作浴室）
+    out = []
+    for d in [folder] + [x for x in folder.iterdir() if x.is_dir() and x.name in BATHS]:
+        out += [p for p in d.iterdir() if p.is_file() and p.suffix.lower() in EXTS]
+    return sorted(out)
+
+
+def resolve(p):
+    """設定裡的路徑：相對路徑從「施工照片填表」資料夾算起。"""
+    import os
+    p = Path(p)
+    return Path(os.path.normpath(p if p.is_absolute() else HERE.parent / p))
+
+
+def find_jobs(root):
+    """找出所有直接放照片的資料夾（不論幾層），回傳相對於 root 的路徑（用 / 分隔）。"""
+    import os
+    jobs = []
+    for d, subs, files in os.walk(root):
+        dp = Path(d)
+        subs[:] = sorted(x for x in subs if not x.startswith(("_", ".")) and x not in BATHS
+                         and (dp / x).resolve() not in (HERE, HERE.parent))
+        if dp == root:
+            continue
+        if any(Path(f).suffix.lower() in EXTS for f in files) or any((dp / b).is_dir() for b in BATHS):
+            jobs.append(dp.relative_to(root).as_posix())
+    return jobs
+
+
+def label_of(rel):
+    """3F/A棟/排水/試水 -> A棟-3F-排水-試水"""
+    parts = rel.split("/")
+    b = next((x for x in parts if re.fullmatch(r"[A-Z]棟", x)), "")
+    f = next((x for x in parts if re.fullmatch(r"B?\d{1,2}F", x, re.I)), "")
+    rest = [x for x in parts if x not in (b, f)]
+    if b and f:
+        return "-".join([b, f.upper()] + rest)
+    return "-".join(parts)
 
 
 def roc_compact(date):
@@ -394,11 +434,16 @@ def safe_name(s):
 
 
 def out_name(stop, date):
-    return f"施工紀錄照片_{safe_name(stop)}_{roc_compact(date)}.docx"
+    return f"施工紀錄照片-{safe_name(stop)}-{roc_compact(date)}.docx"
 
 
-def out_dir(s, folder):
-    d = Path(s["Word存放資料夾"]) if s.get("Word存放資料夾") else folder
+def out_dir(s, folder, rel=""):
+    t = s.get("Word存放資料夾") or ""
+    if not t:
+        return folder
+    parts = rel.split("/") if rel else [folder.name]
+    t = re.sub(r"\{(\d+)\}", lambda m: parts[int(m.group(1)) - 1] if 0 < int(m.group(1)) <= len(parts) else "", t)
+    d = resolve(t)
     d.mkdir(parents=True, exist_ok=True)
     return d
 
@@ -429,7 +474,7 @@ def remember_doc(folder, out):
         pass
 
 
-def analyze(folder, s, progress=None, verbose=True):
+def analyze(folder, s, progress=None, verbose=True, label=None):
     """讀浮水印、挑照片。回傳 info（每張照片的資料＋縮圖）、head、pages（每頁兩列，每列 0～2 張照片）。"""
     photos = list_photos(folder)
     if not photos:
@@ -490,7 +535,7 @@ def analyze(folder, s, progress=None, verbose=True):
     pages = [{"rows": flat[i:i + 2]} for i in range(0, len(flat), 2)]
     dates = sorted(x["date"] for x in info if x["date"])
     head = {"proj": s["工程名稱"], "lic": s["建造執照號碼"], "con": s["承攬廠商"],
-            "stop": stop_point(folder.name, info), "no": "",
+            "stop": stop_point(label or folder.name, info), "no": "",
             "date": dates[0] if dates else info[0]["t"].strftime("%Y-%m-%d")}
     return info, head, pages
 
@@ -513,7 +558,7 @@ def build_from_pages(head, pages, info, out):
     return build_docx(head, rows, out)
 
 
-def process_auto(folder, s, force=False):
+def process_auto(folder, s, force=False, rel=""):
     """不開網頁，直接產生（--auto）。"""
     photos = list_photos(folder)
     if not photos:
@@ -521,8 +566,8 @@ def process_auto(folder, s, force=False):
     outs = made_docs(s, folder)
     if outs and not force and min(o.stat().st_mtime for o in outs) >= max(p.stat().st_mtime for p in photos):
         return "skip"
-    info, head, pages = analyze(folder, s)
-    out = out_dir(s, folder) / out_name(head["stop"], head["date"])
+    info, head, pages = analyze(folder, s, label=label_of(rel) if rel else None)
+    out = out_dir(s, folder, rel) / out_name(head["stop"], head["date"])
     n = build_from_pages(head, pages, info, out)
     remember_doc(folder, out)
     return f"{out.name}（{n} 頁）"
@@ -541,14 +586,15 @@ def run_app(root, s, preselect=()):
 
     def folders():
         out = []
-        for d in sorted(x for x in root.iterdir() if x.is_dir() and not x.name.startswith(("_", "."))):
+        for rel in find_jobs(root):
+            d = root / rel
             ph = list_photos(d)
             docs = made_docs(s, d)
             newest = max((p.stat().st_mtime for p in ph), default=0)
             st = "沒有照片" if not ph else "還沒產生" if not docs else \
                 "有新照片" if newest > docs[-1].stat().st_mtime else "已產生"
-            out.append({"name": d.name, "photos": len(ph), "docs": [x.name for x in docs], "status": st,
-                        "pre": d.name in preselect})
+            out.append({"name": rel, "photos": len(ph), "docs": [x.name for x in docs], "status": st,
+                        "pre": rel in preselect})
         return out
 
     def work(name):
@@ -557,7 +603,7 @@ def run_app(root, s, preselect=()):
                 jobs[name].update(done=n, total=t)
         try:
             print(f"[{name}] 讀取照片中…")
-            r = analyze(root / name, s, prog, verbose=False)
+            r = analyze(root / name, s, prog, verbose=False, label=label_of(name))
             if r is None:
                 raise ValueError("資料夾裡沒有照片")
             info, head, pages = r
@@ -598,7 +644,7 @@ def run_app(root, s, preselect=()):
             if path == "/api/folders":
                 return self.reply({"folders": folders(), "proj": s["工程名稱"], "lic": s["建造執照號碼"],
                                    "con": s["承攬廠商"], "root": str(root),
-                                   "outdir": s.get("Word存放資料夾") or ""})
+                                   "outdir": str(resolve(s["Word存放資料夾"])) if s.get("Word存放資料夾") else ""})
             if path == "/api/status":
                 with lock:
                     return self.reply({n: {k: j.get(k) for k in ("state", "done", "total", "error")}
@@ -629,7 +675,7 @@ def run_app(root, s, preselect=()):
             path = unquote(self.path)
             body = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
             if path == "/api/start":
-                names = [n for n in body.get("names", []) if (root / n).is_dir() and not n.startswith(("_", "."))]
+                names = [n for n in body.get("names", []) if ".." not in n.split("/") and (root / n).is_dir()]
                 with lock:
                     todo = [n for n in names if jobs.get(n, {}).get("state") not in ("queued", "ready")]
                     for n in todo:
@@ -648,7 +694,7 @@ def run_app(root, s, preselect=()):
                     if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", h["date"]):
                         raise ValueError("日期格式不對")
                     fn = safe_name(str(body.get("file") or out_name(h["stop"], h["date"])).removesuffix(".docx"))
-                    out = out_dir(s, root / name) / (fn + ".docx")
+                    out = out_dir(s, root / name, name) / (fn + ".docx")
                     n = build_from_pages(h, body.get("pages") or [], j["info"], out)
                     remember_doc(root / name, out)
                     print(f"[{name}] 已存成 {out}（{n} 頁）")
@@ -683,25 +729,27 @@ def main():
         pass
     s = load_settings()
     args = [a for a in sys.argv[1:] if not a.startswith("-")]
-    root = Path(s["照片根目錄"]) if s.get("照片根目錄") else HERE.parent
+    root = resolve(s["照片根目錄"]) if s.get("照片根目錄") else HERE.parent
+    if not root.is_dir():
+        print(f"找不到照片根目錄：{root}\n請檢查 {SETTINGS} 的「照片根目錄」。")
+        return
     if not (s.get("工程名稱") and s.get("承攬廠商")):
         print(f"提醒：{SETTINGS} 的 工程名稱／承攬廠商 還是空白，表頭會是空的。")
-    if "--auto" not in sys.argv:
-        # 參數給資料夾的話，網頁會先幫你勾好
-        pre = [Path(a).name for a in args]
-        if args and Path(args[0]).parent.resolve() != root.resolve():
-            root = Path(args[0]).parent
-        return run_app(root, s, pre)
-    folders = [Path(a) for a in args] if args else sorted(
-        d for d in root.iterdir() if d.is_dir() and not d.name.startswith(("_", ".")))
-    for f in folders:
-        print(f"[{f.name}]")
+    rels = []
+    for a in args:  # 參數給資料夾：網頁先幫你勾好／--auto 只做這幾個
         try:
-            r = process_auto(f, s, "--force" in sys.argv)
+            rels.append(Path(a).resolve().relative_to(root.resolve()).as_posix())
+        except ValueError:
+            print(f"略過（不在照片根目錄裡）：{a}")
+    if "--auto" not in sys.argv:
+        return run_app(root, s, rels)
+    for rel in rels or find_jobs(root):
+        print(f"[{rel}]")
+        try:
+            r = process_auto(root / rel, s, "--force" in sys.argv, rel)
         except Exception as e:
             r = f"失敗：{e}"
         print("  " + ("沒有照片" if r is None else "已是最新，跳過" if r == "skip" else r))
-
 
 if __name__ == "__main__":
     main()

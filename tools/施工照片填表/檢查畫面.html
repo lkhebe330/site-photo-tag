@@ -121,7 +121,7 @@ async function api(path, body) {
 const roc = d => { const m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(d || ""); return m ? `${m[1]-1911} 年 ${m[2]} 月 ${m[3]} 日` : ""; };
 const rocC = d => { const m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(d || ""); return m ? `${m[1]-1911}${m[2]}${m[3]}` : ""; };
 const safe = s => String(s).replace(/[\\/:*?"<>|\s]+/g, "_").replace(/^_+|_+$/g, "");
-const autoName = h => `施工紀錄照片_${safe(h.stop)}_${rocC(h.date)}`;
+const autoName = h => `施工紀錄照片-${safe(h.stop)}-${rocC(h.date)}`;
 
 // ---------- 1. 資料夾清單 ----------
 async function loadFolders() {
@@ -132,7 +132,7 @@ async function loadFolders() {
   $("#flist").innerHTML = FOLDERS.length ? FOLDERS.map((f, i) => {
     const on = f.pre || (!FOLDERS.some(x => x.pre) && (f.status === "還沒產生" || f.status === "有新照片"));
     return `<tr class="${f.photos ? "" : "off"}"><td><input type="checkbox" data-i="${i}" ${on && f.photos ? "checked" : ""} ${f.photos ? "" : "disabled"}></td>
-      <td><label for="">${esc(f.name)}</label></td><td>${f.photos} 張</td>
+      <td>${esc(f.name.replace(/\//g, "\\"))}</td><td>${f.photos} 張</td>
       <td><span class="st ${cls[f.status] || ""}">${esc(f.status)}</span></td>
       <td class="docs">${f.docs.map(esc).join("<br>") || "—"}</td></tr>`;
   }).join("") : `<tr><td colspan="5">照片資料夾裡沒有子資料夾。請把每次查驗的照片放成一個資料夾（資料夾名稱寫檢查停留點，例如 A棟-3F-浴室防水）。</td></tr>`;
@@ -185,7 +185,7 @@ function renderTabs() {
   $("#tabs").innerHTML = Object.keys(J).map(n => {
     const j = J[n];
     const t = j.state === "ready" ? (j.saved ? "✓ 已存" : "可檢查") : j.state === "error" ? "失敗" : j.total ? `讀取 ${j.done}/${j.total}` : "排隊中";
-    return `<button class="tab ${n === cur ? "on" : ""}" data-n="${esc(n)}">${esc(n)}<small>${t}</small></button>`;
+    return `<button class="tab ${n === cur ? "on" : ""}" data-n="${esc(n)}">${esc(n.replace(/\//g, "\\"))}<small>${t}</small></button>`;
   }).join("") + (Object.values(J).filter(j => j.data).length > 1 ? `<button class="sm" id="buildall" style="margin-left:auto">全部產生 Word</button>` : "");
   $("#tabs").querySelectorAll(".tab").forEach(b => b.onclick = () => { cur = b.dataset.n; renderTabs(); renderPane(); });
   const ba = $("#buildall"); if (ba) ba.onclick = buildAll;
