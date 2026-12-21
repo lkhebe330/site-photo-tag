@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>施工照片填表－第一次使用說明</title>
+<meta name="claude:search" content="施工照片填表工具的圖解使用說明。分成第一次安裝和平常使用兩部分，每一步都有畫面示意：開資料夾放照片、按產生Word、在檢查網頁確認、存出 Word 查驗表。">
+<style>
+:root{color-scheme:light;--bg:#f3f4f6;--ink:#1d2025;--mute:#5f6670;--line:#d9dde3;--acc:#e2571c;--accs:#fde8dd;--ok:#1d7a46;--warn:#9a5b00;--warns:#fff4dc}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 "Microsoft JhengHei","Noto Sans TC",system-ui,sans-serif}
+header{background:var(--acc);color:#fff;padding:36px 20px 30px}
+header div,main{max-width:900px;margin:0 auto}
+h1{font-size:38px;line-height:1.1;margin:0 0 10px}
+header p{margin:0;font-size:18px;max-width:60ch}
+.flow{display:flex;gap:8px;flex-wrap:wrap;margin-top:18px}
+.flow span{background:#fff;color:var(--acc);font-weight:700;border-radius:999px;padding:6px 14px;font-size:15px}
+main{padding:24px 20px 60px}
+h2{font-size:26px;margin:36px 0 6px}
+h2 small{display:block;font-size:15px;color:var(--mute);font-weight:400}
+.step{display:grid;grid-template-columns:52px minmax(0,1fr);gap:16px;background:#fff;border-radius:14px;padding:20px;margin:14px 0;box-shadow:0 1px 3px #0001}
+.num{width:52px;height:52px;border-radius:50%;background:var(--acc);color:#fff;font-size:24px;font-weight:700;display:grid;place-items:center}
+.step h3{margin:6px 0 6px;font-size:20px}
+.step p{margin:0 0 10px}
+.pic{background:#eef0f3;border:1px solid var(--line);border-radius:10px;padding:14px;margin-top:8px;font-size:15px}
+.win{background:#fff;border:1px solid #c9ced6;border-radius:8px;overflow:hidden}
+.win .bar{background:#e4e7eb;padding:5px 10px;font-size:13px;color:var(--mute)}
+.files{padding:8px 12px;display:grid;gap:4px}
+.f{display:flex;align-items:center;gap:8px;padding:4px 6px;border-radius:6px}
+.f.hl{background:var(--accs);outline:2px solid var(--acc);font-weight:700}
+.ico{width:22px;height:18px;border-radius:3px;flex:none}
+.dir{background:#f2c14e}.bat{background:#4a5568;height:20px;width:18px}.doc{background:#2b579a;width:16px;height:20px}.jpg{background:#6aa84f;width:18px}
+.note{background:var(--warns);color:var(--warn);border-radius:8px;padding:8px 12px;font-size:15px;margin-top:10px}
+.term{background:#111;color:#e6e6e6;font:13px/1.5 Consolas,monospace;padding:10px 12px;border-radius:6px;white-space:pre-wrap}
+.term b{color:#7ee787;font-weight:400}
+.rv{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.pg{background:#fff;border:1px solid var(--line);border-radius:8px;padding:8px}
+.pg b{font-size:13px}
+.slot{display:grid;grid-template-columns:70px 1fr;gap:8px;align-items:center;border-top:1px solid var(--line);padding:6px 0;font-size:13px}
+.ph{height:52px;border-radius:5px;background:linear-gradient(135deg,#ff7a3d 0 30%,#3a3f46 30% 70%,#b9bec6 70%)}
+.ph.t{background:linear-gradient(90deg,#3a3f46 0 45%,#f2d04e 45% 55%,#3a3f46 55%)}
+.btn{display:inline-block;background:var(--acc);color:#fff;font-weight:700;border-radius:6px;padding:4px 12px;font-size:14px}
+.ok{color:var(--ok);font-weight:700}
+.rules{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.rule{background:#fff;border-radius:12px;padding:16px;box-shadow:0 1px 3px #0001}
+.rule h4{margin:0 0 6px;font-size:17px}
+.rule.good h4{color:var(--ok)}.rule.bad h4{color:#b3261e}
+ul{margin:0;padding-left:1.2em}
+@media(max-width:640px){h1{font-size:30px}.rv,.rules{grid-template-columns:1fr}.step{grid-template-columns:40px minmax(0,1fr);padding:16px}.num{width:40px;height:40px;font-size:19px}}
+</style>
+</head>
+<body>
+<header><div>
+<h1>施工照片填表</h1>
+<p>把工地照片丟進資料夾，按一下，電腦會自動挑好照片、填好說明，排成施工紀錄照片的 Word 表。</p>
+<div class="flow"><span>放照片</span><span>按 產生Word</span><span>網頁檢查</span><span>拿到 Word</span></div>
+</div></header>
+<main>
+
+<h2>第一次使用：先安裝<small>每台電腦只要做一次，大約 5～10 分鐘，要有網路</small></h2>
+
+<div class="step"><div class="num">1</div><div>
+<h3>打開「施工照片填表」資料夾裡的「_程式」</h3>
+<p>位置：<b>沐居采 › 設計 › 工程過程照片 › 施工照片填表 › _程式</b></p>
+<div class="pic"><div class="win"><div class="bar">_程式</div><div class="files">
+<div class="f"><span class="ico doc"></span>範本.docx</div>
+<div class="f"><span class="ico bat"></span>施工照片填表.py</div>
+<div class="f hl"><span class="ico bat"></span>第一次安裝.bat　← 按兩下這個</div>
+</div></div></div>
+</div></div>
+
+<div class="step"><div class="num">2</div><div>
+<h3>等它跑完，看到「安裝完成！」</h3>
+<p>黑色視窗會自己裝需要的東西，不用動它。</p>
+<div class="pic"><div class="term">=== 施工照片填表：第一次安裝 ===
+安裝辨識套件中...
+<b>安裝完成！之後只要按兩下 施工照片填表 資料夾裡的 產生Word.bat。</b>
+請按任意鍵繼續 . . .</div>
+<div class="note">如果跳出「是否允許變更」或「安全性警告」，按「是」或「執行」。<br>如果它說「Python 裝好了，請把這個視窗關掉，再按兩下一次」，就照做，再按一次 第一次安裝.bat。</div></div>
+</div></div>
+
+<h2>平常使用<small>每次要做查驗表時</small></h2>
+
+<div class="step"><div class="num">1</div><div>
+<h3>開一個資料夾，名字寫「檢查停留點」，把照片放進去</h3>
+<p>在「施工照片填表」裡按右鍵 › 新增 › 資料夾。名字像 <b>A棟-3F-降版配管</b>。手機照片直接拖進去，不用挑，全部放也可以。</p>
+<div class="pic"><div class="win"><div class="bar">施工照片填表</div><div class="files">
+<div class="f"><span class="ico dir"></span>_程式</div>
+<div class="f hl"><span class="ico dir"></span>A棟-3F-降版配管　← 你開的資料夾，照片放這裡</div>
+<div class="f"><span class="ico bat"></span>產生Word.bat</div>
+</div></div>
+<div class="note">請用手機原始照片。LINE 傳的照片會被壓小，字太小容易讀錯。</div></div>
+</div></div>
+
+<div class="step"><div class="num">2</div><div>
+<h3>回到上一層，按兩下「產生Word.bat」</h3>
+<p>黑色視窗會開始讀照片上的浮水印，100 張大約 3～5 分鐘。<b>這個黑色視窗不要關</b>。</p>
+<div class="pic"><div class="term">[A棟-3F-降版配管]
+  ..._50.jpg: 給水降版配管  3FA2  2026-08-10 16:21
+  ..._52.jpg: 給水降版配管  3FA2  2026-08-10 16:20  有量尺
+  ...
+<b>  已開啟檢查畫面</b>
+  在瀏覽器確認後按「產生 Word」（這個黑色視窗先不要關）</div></div>
+</div></div>
+
+<div class="step"><div class="num">3</div><div>
+<h3>瀏覽器自動跳出「最後檢查」畫面，看一下對不對</h3>
+<p>每一頁是一間浴室：<b>上面是整間的全景</b>，<b>下面是同一間的量尺照</b>。兩頁要是不同間。</p>
+<div class="pic">
+<div class="rv">
+<div class="pg"><b>第 1 頁</b><div class="slot"><div class="ph"></div><div>整體<br>給水降版配管</div></div><div class="slot"><div class="ph t"></div><div>量尺細節<br>給水降版配管</div></div></div>
+<div class="pg"><b>第 2 頁</b><div class="slot"><div class="ph"></div><div>整體<br>排水降版配管</div></div><div class="slot"><div class="ph t"></div><div>量尺細節<br>排水降版配管</div></div></div>
+</div>
+<ul style="margin-top:10px">
+<li>照片不對：<b>點一下照片</b>，從跳出來的縮圖選另一張</li>
+<li>文字不對：直接在框框裡改（施工說明、停留點、日期都能改）</li>
+</ul></div>
+</div></div>
+
+<div class="step"><div class="num">4</div><div>
+<h3>按右下角 <span class="btn">產生 Word</span>，完成</h3>
+<p>看到 <span class="ok">「完成！已存成 施工紀錄照片-….docx」</span> 就好了。Word 會在你開的那個資料夾裡，黑色視窗和網頁都可以關掉。</p>
+<div class="note">如果顯示「Word 檔正在開著」，先把那份 Word 關掉，再按一次「產生 Word」。</div>
+</div></div>
+
+<h2>拍照小技巧：照這樣拍，程式幾乎不會挑錯</h2>
+<div class="rules">
+<div class="rule good"><h4>這樣拍</h4><ul>
+<li>每間浴室<b>先橫拍一張整間的全景</b>，不要放捲尺</li>
+<li>再拍量尺的細節照</li>
+<li>一間拍完再拍下一間</li>
+</ul></div>
+<div class="rule bad"><h4>避免</h4><ul>
+<li>全景照裡有捲尺</li>
+<li>用 LINE 傳來的小圖</li>
+<li>兩個人同時對同一個資料夾按 產生Word</li>
+</ul></div>
+</div>
+
+<h2>常見問題</h2>
+<div class="step" style="display:block">
+<p><b>想自己指定用哪張照片？</b><br>把照片的檔名加上「整體」或「量尺」，例如 <b>A1_整體.jpg</b>，程式會優先用它。或在檢查畫面點照片換。</p>
+<p><b>按了 產生Word 說「已是最新，跳過」？</b><br>那個資料夾已經有 Word 了。要重做，把資料夾裡的 Word 刪掉再按一次。</p>
+<p><b>黑色視窗說「這台電腦還沒裝 Python」？</b><br>這台電腦還沒做「第一次使用：先安裝」，回到上面照步驟做一次。</p>
+<p style="margin:0"><b>表頭的工程名稱、廠商要改？</b><br>請找負責的人改 _程式 裡的 設定.json，不要自己改 _程式 裡的檔案。</p>
+</div>
+
+</main>
+</body>
+</html>
