@@ -368,7 +368,7 @@ def pick_rows(info, pages=2):
     rows, used = [], 0
     for _, _, (unit, tag), pair in chosen:
         for label, x in pair:
-            rows.append({"desc": x["content"], "photos": [x["img"]], "src": x,
+            rows.append({"desc": x["content"], "src": x,
                          "label": f"{unit}{tag} {label}".strip(), "name": x["path"].name})
             used += 1
         if len(pair) == 1:
@@ -377,23 +377,39 @@ def pick_rows(info, pages=2):
 
 
 # ---------------- 一個資料夾 ----------------
-def process(folder, s, force=False, review=True):
+def list_photos(folder):
     # 照片可以直接放，或放在 主浴\、次浴\ 子資料夾（子資料夾名稱就當作浴室）
-    photos = sorted(p for p in folder.rglob("*") if p.is_file() and p.suffix.lower() in EXTS
-                    and len(p.relative_to(folder).parts) <= 2)
+    return sorted(p for p in folder.rglob("*") if p.is_file() and p.suffix.lower() in EXTS
+                  and len(p.relative_to(folder).parts) <= 2)
+
+
+def roc_compact(date):
+    y, m, d = date.split("-")
+    return f"{int(y) - 1911}{m}{d}"
+
+
+def safe_name(s):
+    return re.sub(r'[\\/:*?"<>|\s]+', "_", s).strip("_")
+
+
+def out_name(stop, date):
+    return f"施工紀錄照片_{safe_name(stop)}_{roc_compact(date)}.docx"
+
+
+def analyze(folder, s, progress=None, verbose=True):
+    """讀浮水印、挑照片。回傳 info（每張照片的資料＋縮圖）、head、pages（每頁兩列，每列 0～2 張照片）。"""
+    photos = list_photos(folder)
     if not photos:
         return None
-    outs = list(folder.glob("施工紀錄照片-*.docx"))
-    if outs and not force and min(o.stat().st_mtime for o in outs) >= max(p.stat().st_mtime for p in photos):
-        return "skip"
     info = []
-    # 辨識結果存在資料夾裡，同一張照片第二次就不用再讀（照片換了會自動重讀）
-    cache_file = folder / "_辨識結果.json"
+    cache_file = folder / "_辨識結果.json"   # 讀過的照片記下來，下次不用重讀
     try:
         cache = json.loads(cache_file.read_text(encoding="utf-8"))
     except Exception:
         cache = {}
-    for p in photos:
+    for n, p in enumerate(photos):
+        if progress:
+            progress(n, len(photos))
         img = ImageOps.exif_transpose(Image.open(p)).convert("RGB")
         img.thumbnail((2400, 2400))
         st = p.stat()
@@ -408,126 +424,220 @@ def process(folder, s, force=False, review=True):
             except OSError:
                 pass
         if p.parent != folder and not bath_key(wm["content"]):
-            wm["content"] = f"{wm['content']}({p.parent.name})" if p.parent.name in ("主浴", "次浴", "客浴", "公浴") \
-                else wm["content"]
+            if p.parent.name in ("主浴", "次浴", "客浴", "公浴"):
+                wm["content"] = f"{wm['content']}({p.parent.name})"
             wm["bath"] = p.parent.name
-        # 排序用拍攝時間：照片 EXIF > 浮水印時間 > 檔案修改時間
-        t = exif_time(p)
+        t = exif_time(p)   # 排序用拍攝時間：照片 EXIF > 浮水印時間 > 檔案修改時間
         if t is None and wm["date"] and wm["time"]:
             try:
                 t = datetime.strptime(wm["date"] + " " + wm["time"], "%Y-%m-%d %H:%M")
             except ValueError:
                 pass
         if t is None:
-            t = datetime.fromtimestamp(p.stat().st_mtime)
-        info.append({"path": p, "img": img, "portrait": img.height > img.width, "t": t, "unit": unit_of(wm["location"]), **wm})
-        print(f"  {p.name}: {wm['content'] or '（沒讀到施工內容）'}  {wm['location']}  {wm['date']} {wm['time']}"
-              + ("  有量尺" if wm["tape"] else ""))
+            t = datetime.fromtimestamp(st.st_mtime)
+        th = img.copy()
+        th.thumbnail((640, 640))
+        b = io.BytesIO()
+        th.save(b, "JPEG", quality=80)
+        info.append({"path": p, "thumb": b.getvalue(), "portrait": img.height > img.width, "t": t,
+                     "unit": unit_of(wm["location"]), **wm})
+        if verbose:
+            print(f"  {p.name}: {wm['content'] or '（沒讀到施工內容）'}  {wm['location']}  {wm['date']} {wm['time']}"
+                  + ("  有量尺" if wm["tape"] else ""))
+    if progress:
+        progress(len(photos), len(photos))
     info.sort(key=order_key)
-    # 讀不到戶別的照片，歸到時間最接近的那張
-    known = [x for x in info if x["unit"]]
+    known = [x for x in info if x["unit"]]   # 讀不到戶別的照片，歸到時間最接近的那張
     for x in info:
         if not x["unit"] and known:
             x["unit"] = min(known, key=lambda k: abs((k["t"] - x["t"]).total_seconds()))["unit"]
-    stop = stop_point(folder.name, info)
     rows, used = pick_rows(info)
+    idx = {id(x): i for i, x in enumerate(info)}
+    flat = [{"desc": r["desc"], "photos": [idx[id(r["src"])]] if r.get("src") else []} for r in rows]
+    pages = [{"rows": flat[i:i + 2]} for i in range(0, len(flat), 2)]
     dates = sorted(x["date"] for x in info if x["date"])
-    head = {"proj": s["工程名稱"], "lic": s["建造執照號碼"], "con": s["承攬廠商"], "stop": stop,
+    head = {"proj": s["工程名稱"], "lic": s["建造執照號碼"], "con": s["承攬廠商"],
+            "stop": stop_point(folder.name, info), "no": "",
             "date": dates[0] if dates else info[0]["t"].strftime("%Y-%m-%d")}
-    out = folder / f"施工紀錄照片-{folder.name}.docx"
-    print(f"  檢查停留點：{stop}")
-    for r in [r for r in rows if r["name"]]:
-        print(f"  選用 {r['label']}：{r['name']}（{r['desc']}）")
-    if not review:
-        n = build_docx(head, rows, out)
-        return f"{out.name}（{n} 頁，從 {len(photos)} 張選 {used} 張）"
-    return review_and_build(folder, head, rows, info, out)
+    return info, head, pages
 
-# ---------------- 最後檢查畫面 ----------------
-def review_and_build(folder, head, rows, info, out):
-    """開瀏覽器給人檢查：可以換照片、改施工說明和表頭，按「產生 Word」才存檔。"""
+
+def load_full(path):
+    img = ImageOps.exif_transpose(Image.open(path)).convert("RGB")
+    img.thumbnail((1800, 1800))
+    return img
+
+
+def build_from_pages(head, pages, info, out):
+    rows = []
+    for pg in pages:
+        rs = (pg.get("rows") or [])[:2]
+        while len(rs) < 2:
+            rs.append({"desc": "", "photos": []})
+        for r in rs:
+            rows.append({"desc": str(r.get("desc", "")),
+                         "photos": [load_full(info[int(i)]["path"]) for i in (r.get("photos") or [])[:2]]})
+    return build_docx(head, rows, out)
+
+
+def process_auto(folder, s, force=False):
+    """不開網頁，直接產生（--auto）。"""
+    photos = list_photos(folder)
+    if not photos:
+        return None
+    outs = list(folder.glob("施工紀錄照片*.docx"))
+    if outs and not force and min(o.stat().st_mtime for o in outs) >= max(p.stat().st_mtime for p in photos):
+        return "skip"
+    info, head, pages = analyze(folder, s)
+    out = folder / out_name(head["stop"], head["date"])
+    n = build_from_pages(head, pages, info, out)
+    return f"{out.name}（{n} 頁）"
+
+
+# ---------------- 網頁（選資料夾 → 檢查 → 產生 Word） ----------------
+def run_app(root, s, preselect=()):
     import threading
     import webbrowser
     from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+    from urllib.parse import unquote
 
-    thumbs = []
-    for x in info:
-        im = x["img"].copy()
-        im.thumbnail((640, 640))
-        b = io.BytesIO()
-        im.save(b, "JPEG", quality=82)
-        thumbs.append(b.getvalue())
-    idx = {id(x): i for i, x in enumerate(info)}
-    data = {
-        "head": {"stop": head["stop"], "date": head["date"], "no": head.get("no", "")},
-        "photos": [{"name": x["path"].name, "unit": x["unit"], "time": x["t"].strftime("%m/%d %H:%M"),
-                    "content": x["content"], "tape": bool(x["tape"]), "portrait": bool(x["portrait"])} for x in info],
-        "rows": [{"desc": r["desc"], "photo": idx.get(id(r["src"])) if r.get("src") else None} for r in rows],
-    }
-    page = (HERE / "檢查畫面.html").read_text(encoding="utf-8").replace(
-        "__DATA__", json.dumps(data, ensure_ascii=False).replace("<", "\\u003c"))
-    result = {}
-    done = threading.Event()
+    jobs = {}       # 資料夾名 -> {"state","done","total","error","info","head","pages"}
+    lock = threading.Lock()
+    alive = threading.Event()
+
+    def folders():
+        out = []
+        for d in sorted(x for x in root.iterdir() if x.is_dir() and not x.name.startswith(("_", "."))):
+            ph = list_photos(d)
+            docs = sorted(d.glob("施工紀錄照片*.docx"), key=lambda p: p.stat().st_mtime)
+            newest = max((p.stat().st_mtime for p in ph), default=0)
+            st = "沒有照片" if not ph else "還沒產生" if not docs else \
+                "有新照片" if newest > docs[-1].stat().st_mtime else "已產生"
+            out.append({"name": d.name, "photos": len(ph), "docs": [x.name for x in docs], "status": st,
+                        "pre": d.name in preselect})
+        return out
+
+    def work(name):
+        def prog(n, t):
+            with lock:
+                jobs[name].update(done=n, total=t)
+        try:
+            print(f"[{name}] 讀取照片中…")
+            r = analyze(root / name, s, prog, verbose=False)
+            if r is None:
+                raise ValueError("資料夾裡沒有照片")
+            info, head, pages = r
+            with lock:
+                jobs[name].update(state="ready", info=info, head=head, pages=pages)
+            print(f"[{name}] 排好了，{len(info)} 張")
+        except Exception as e:
+            with lock:
+                jobs[name].update(state="error", error=str(e))
+            print(f"[{name}] 失敗：{e}")
+
+    def queue(names):
+        def run():
+            for n in names:
+                work(n)
+        threading.Thread(target=run, daemon=True).start()
+
+    page = (HERE / "檢查畫面.html").read_text(encoding="utf-8")
 
     class H(BaseHTTPRequestHandler):
         def log_message(self, *a):
             pass
 
-        def send(self, code, body, ctype):
+        def reply(self, obj=None, code=200, body=None, ctype="application/json; charset=utf-8"):
+            if body is None:
+                body = json.dumps(obj, ensure_ascii=False).encode("utf-8")
             self.send_response(code)
             self.send_header("Content-Type", ctype)
             self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
             self.end_headers()
             self.wfile.write(body)
 
         def do_GET(self):
-            if self.path == "/":
-                return self.send(200, page.encode("utf-8"), "text/html; charset=utf-8")
-            if self.path.startswith("/img/"):
+            path = unquote(self.path.split("?")[0])
+            if path == "/":
+                return self.reply(body=page.encode("utf-8"), ctype="text/html; charset=utf-8")
+            if path == "/api/folders":
+                return self.reply({"folders": folders(), "proj": s["工程名稱"], "lic": s["建造執照號碼"],
+                                   "con": s["承攬廠商"]})
+            if path == "/api/status":
+                with lock:
+                    return self.reply({n: {k: j.get(k) for k in ("state", "done", "total", "error")}
+                                       for n, j in jobs.items()})
+            if path.startswith("/api/job/"):
+                name = path[len("/api/job/"):]
+                with lock:
+                    j = jobs.get(name)
+                    if not j or j.get("state") != "ready":
+                        return self.reply({"error": "還沒準備好"}, 404)
+                    return self.reply({
+                        "head": j["head"], "pages": j["pages"],
+                        "file": out_name(j["head"]["stop"], j["head"]["date"]),
+                        "photos": [{"name": x["path"].name, "unit": x["unit"], "time": x["t"].strftime("%m/%d %H:%M"),
+                                    "content": x["content"], "tape": bool(x["tape"]),
+                                    "portrait": bool(x["portrait"])} for x in j["info"]]})
+            if path.startswith("/img/"):
+                name, _, i = path[5:].rpartition("/")
+                with lock:
+                    j = jobs.get(name)
                 try:
-                    return self.send(200, thumbs[int(self.path[5:])], "image/jpeg")
-                except (ValueError, IndexError):
-                    pass
-            self.send(404, b"", "text/plain")
+                    return self.reply(body=j["info"][int(i)]["thumb"], ctype="image/jpeg")
+                except Exception:
+                    return self.reply({}, 404)
+            self.reply({}, 404)
 
         def do_POST(self):
+            path = unquote(self.path)
             body = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
-            if self.path == "/cancel":
-                result["msg"] = "已取消，沒有產生 Word"
-                self.send(200, b'{"ok":true}', "application/json")
-                done.set()
+            if path == "/api/start":
+                names = [n for n in body.get("names", []) if (root / n).is_dir() and not n.startswith(("_", "."))]
+                with lock:
+                    todo = [n for n in names if jobs.get(n, {}).get("state") not in ("queued", "ready")]
+                    for n in todo:
+                        jobs[n] = {"state": "queued", "done": 0, "total": 0}
+                queue(todo)
+                return self.reply({"ok": True})
+            if path == "/api/build":
+                name = body.get("folder", "")
+                with lock:
+                    j = jobs.get(name)
+                if not j or j.get("state") != "ready":
+                    return self.reply({"ok": False, "error": "這個資料夾還沒排好"})
+                try:
+                    h = dict(j["head"])
+                    h.update({k: str(body["head"].get(k, "")).strip() for k in ("stop", "date", "no")})
+                    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", h["date"]):
+                        raise ValueError("日期格式不對")
+                    fn = safe_name(str(body.get("file") or out_name(h["stop"], h["date"])).removesuffix(".docx"))
+                    out = root / name / (fn + ".docx")
+                    n = build_from_pages(h, body.get("pages") or [], j["info"], out)
+                    print(f"[{name}] 已存成 {out.name}（{n} 頁）")
+                    return self.reply({"ok": True, "file": out.name, "pages": n})
+                except PermissionError:
+                    return self.reply({"ok": False, "error": "同名的 Word 正開著，請先關掉再按一次"})
+                except Exception as e:
+                    return self.reply({"ok": False, "error": str(e)})
+            if path == "/api/quit":
+                self.reply({"ok": True})
+                alive.set()
                 return
-            try:
-                h = dict(head)
-                h.update({k: str(body["head"].get(k, "")).strip() for k in ("stop", "date", "no")})
-                if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", h["date"]):
-                    raise ValueError("日期格式不對")
-                new_rows = []
-                for r in body["rows"]:
-                    p = r.get("photo")
-                    new_rows.append({"desc": str(r.get("desc", "")),
-                                     "photos": [info[int(p)]["img"]] if p is not None else []})
-                n = build_docx(h, new_rows, out)
-                result["msg"] = f"{out.name}（{n} 頁，已檢查）"
-                self.send(200, json.dumps({"ok": True, "file": out.name}, ensure_ascii=False).encode("utf-8"),
-                          "application/json")
-                done.set()
-            except PermissionError:
-                self.send(200, json.dumps({"ok": False, "error": "Word 檔正在開著，請先關掉再按一次"},
-                                          ensure_ascii=False).encode("utf-8"), "application/json")
-            except Exception as e:
-                self.send(200, json.dumps({"ok": False, "error": str(e)}, ensure_ascii=False).encode("utf-8"),
-                          "application/json")
+            self.reply({}, 404)
 
     srv = ThreadingHTTPServer(("127.0.0.1", 0), H)
     url = f"http://127.0.0.1:{srv.server_address[1]}/"
     threading.Thread(target=srv.serve_forever, daemon=True).start()
-    print(f"  已開啟檢查畫面：{url}")
-    print("  在瀏覽器確認後按「產生 Word」（這個黑色視窗先不要關）")
+    print(f"已開啟網頁：{url}")
+    print("在瀏覽器選資料夾、檢查、產生 Word。用完在網頁按「結束」，或直接關掉這個黑色視窗。")
     webbrowser.open(url)
-    done.wait()
+    try:
+        alive.wait()
+    except KeyboardInterrupt:
+        pass
     srv.shutdown()
-    return result.get("msg", "")
 
 
 def main():
@@ -537,23 +647,22 @@ def main():
         pass
     s = load_settings()
     args = [a for a in sys.argv[1:] if not a.startswith("-")]
-    force = "--force" in sys.argv
     root = Path(s["照片根目錄"]) if s.get("照片根目錄") else HERE.parent
     if not (s.get("工程名稱") and s.get("承攬廠商")):
         print(f"提醒：{SETTINGS} 的 工程名稱／承攬廠商 還是空白，表頭會是空的。")
+    if "--auto" not in sys.argv:
+        # 參數給資料夾的話，網頁會先幫你勾好
+        pre = [Path(a).name for a in args]
+        if args and Path(args[0]).parent.resolve() != root.resolve():
+            root = Path(args[0]).parent
+        return run_app(root, s, pre)
     folders = [Path(a) for a in args] if args else sorted(
         d for d in root.iterdir() if d.is_dir() and not d.name.startswith(("_", ".")))
-    loose = [p for p in root.iterdir() if p.is_file() and p.suffix.lower() in EXTS] if not args else []
-    if loose:
-        print(f"注意：{root} 最外層有 {len(loose)} 張照片沒放進子資料夾，這些不會處理。"
-              "請開一個用檢查停留點命名的資料夾，把照片放進去。")
-    if not folders and not loose:
-        print(f"{root} 底下沒有子資料夾。請開一個用檢查停留點命名的資料夾，把照片放進去。")
     for f in folders:
         print(f"[{f.name}]")
         try:
-            r = process(f, s, force, review="--auto" not in sys.argv)
-        except Exception as e:  # 一個資料夾失敗不影響其他
+            r = process_auto(f, s, "--force" in sys.argv)
+        except Exception as e:
             r = f"失敗：{e}"
         print("  " + ("沒有照片" if r is None else "已是最新，跳過" if r == "skip" else r))
 

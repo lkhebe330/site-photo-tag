@@ -1,89 +1,306 @@
 <!DOCTYPE html>
-<html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>施工照片填表－最後檢查</title>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>施工照片填表</title>
 <style>
-:root{--bg:#eceef1;--card:#fff;--ink:#1d2025;--mute:#646b75;--line:#d9dde3;--acc:#e2571c;--ok:#1d7a46;--bad:#b3261e}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Microsoft JhengHei","Noto Sans TC",sans-serif;padding-bottom:90px}
-header{background:#fff;border-bottom:1px solid var(--line);padding:14px 20px}
-h1{font-size:22px;margin:0 0 4px}header p{margin:0;color:var(--mute);font-size:14px}
-main{max-width:1200px;margin:0 auto;padding:16px 20px;display:grid;gap:16px}
-.card{background:var(--card);border-radius:12px;padding:16px;box-shadow:0 1px 3px #0001}
-.head{display:grid;grid-template-columns:2fr 1fr 1fr;gap:12px}
-label{display:block;font-size:14px;color:var(--mute);margin-bottom:4px}
-input,textarea{width:100%;font:inherit;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:#f7f8fa}
-textarea{min-height:60px;resize:vertical}
-.pages{display:grid;grid-template-columns:1fr 1fr;gap:16px}
-@media(max-width:900px){.pages,.head{grid-template-columns:1fr}}
-.page h2{font-size:17px;margin:0 0 10px;display:flex;justify-content:space-between}
-.slot{display:grid;grid-template-columns:200px 1fr;gap:12px;border-top:1px solid var(--line);padding:12px 0}
-.slot .ph{position:relative;background:#222;border-radius:8px;overflow:hidden;height:200px;display:grid;place-items:center;cursor:pointer}
-.slot .ph img{max-width:100%;max-height:200px}
-.slot .ph span{position:absolute;left:6px;top:6px;background:#000a;color:#fff;font-size:12px;padding:2px 6px;border-radius:4px}
-.slot b{font-size:15px}
-button{font:inherit;border:1px solid var(--line);background:#fff;border-radius:8px;padding:8px 14px;cursor:pointer;min-height:40px}
-button.pri{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:700}
-.bar{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid var(--line);padding:12px 20px;display:flex;justify-content:space-between;align-items:center;gap:10px}
-#msg{color:var(--mute)}#msg.ok{color:var(--ok);font-weight:700}#msg.bad{color:var(--bad)}
-dialog{width:min(1100px,95vw);max-height:90vh;border:0;border-radius:12px;padding:0}
-dialog .top{position:sticky;top:0;background:#fff;padding:12px 16px;border-bottom:1px solid var(--line);display:flex;gap:10px;align-items:center;flex-wrap:wrap}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;padding:16px}
-.grid figure{margin:0;cursor:pointer;border:2px solid transparent;border-radius:8px;overflow:hidden;background:#f3f4f6}
-.grid figure:hover{border-color:var(--acc)}
-.grid img{width:100%;height:150px;object-fit:cover;display:block}
-.grid figcaption{font-size:12px;padding:4px 6px;color:var(--mute)}
-.tag{display:inline-block;font-size:11px;padding:0 5px;border-radius:4px;background:#fde8dd;color:#a33d10;margin-left:4px}
-</style></head><body>
-<header><h1>施工照片填表－最後檢查</h1><p>確認照片和文字，點照片可以換一張，改完按右下角「產生 Word」。</p></header>
+  :root { --ink:#1f2328; --mute:#667085; --line:#d0d5dd; --bg:#eef0f3; --acc:#1d5fd1; --ok:#137333; --warn:#b3261e; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:"Microsoft JhengHei","PingFang TC","Noto Sans TC",sans-serif; color:var(--ink); background:var(--bg); font-size:15px; }
+  header { position:sticky; top:0; z-index:20; background:#fff; border-bottom:1px solid var(--line); padding:10px 20px; display:flex; align-items:center; gap:14px; }
+  header h1 { font-size:18px; margin:0; }
+  header .sp { flex:1; }
+  button { font:inherit; border:1px solid var(--line); background:#fff; border-radius:8px; padding:6px 14px; cursor:pointer; }
+  button:hover { background:#f5f7fa; }
+  button.pri { background:var(--acc); border-color:var(--acc); color:#fff; }
+  button.pri:hover { background:#174fb0; }
+  button:disabled { opacity:.5; cursor:default; }
+  button.sm { padding:3px 9px; font-size:13px; }
+  main { max-width:1100px; margin:0 auto; padding:18px 20px 80px; }
+  .card { background:#fff; border:1px solid var(--line); border-radius:12px; padding:16px 18px; margin-bottom:16px; }
+  .card h2 { font-size:16px; margin:0 0 4px; }
+  .hint { color:var(--mute); font-size:13px; margin:0 0 10px; }
+  table.list { width:100%; border-collapse:collapse; }
+  table.list th, table.list td { text-align:left; padding:7px 8px; border-bottom:1px solid #eaecf0; vertical-align:top; }
+  table.list th { font-size:13px; color:var(--mute); font-weight:normal; }
+  table.list tr.off td { color:#98a2b3; }
+  table.list td.docs { font-size:12px; color:var(--mute); }
+  .st { display:inline-block; border-radius:99px; padding:1px 9px; font-size:12px; background:#f2f4f7; }
+  .st.new, .st.todo { background:#fff4e5; color:#9a5b00; }
+  .st.done { background:#e7f4ea; color:var(--ok); }
+  .row-btns { display:flex; gap:8px; margin-top:12px; flex-wrap:wrap; align-items:center; }
+  .tabs { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:12px; }
+  .tab { border:1px solid var(--line); background:#fff; border-radius:8px 8px 0 0; padding:7px 14px; cursor:pointer; font-size:14px; }
+  .tab.on { background:var(--acc); color:#fff; border-color:var(--acc); }
+  .tab small { opacity:.8; margin-left:6px; }
+  .bar { display:flex; gap:10px; align-items:center; flex-wrap:wrap; background:#fff; border:1px solid var(--line); border-radius:12px; padding:10px 14px; margin-bottom:14px; position:sticky; top:52px; z-index:10; }
+  .bar input.fn { flex:1; min-width:260px; font:inherit; padding:6px 8px; border:1px solid var(--line); border-radius:6px; }
+  .msg { font-size:13px; }
+  .msg.ok { color:var(--ok); } .msg.err { color:var(--warn); }
+  /* A4 紙 */
+  .paper { width:794px; min-height:1123px; margin:0 auto 6px; background:#fff; box-shadow:0 1px 4px rgba(0,0,0,.18); padding:38px 40px 30px; position:relative; font-family:"標楷體","DFKai-SB","BiauKai","Kaiti TC",serif; }
+  .ptools { position:absolute; right:-118px; top:0; display:flex; flex-direction:column; gap:6px; font-family:"Microsoft JhengHei",sans-serif; }
+  .pnum { position:absolute; left:-56px; top:4px; color:var(--mute); font-size:13px; font-family:"Microsoft JhengHei",sans-serif; }
+  .proj { text-align:center; font-size:26px; font-weight:bold; margin:4px 0 10px; }
+  .hl { font-size:18px; line-height:30px; }
+  .hl input { font:inherit; border:0; border-bottom:1px dashed #98a2b3; padding:0 2px; width:360px; background:#fffef2; }
+  .nd { display:flex; justify-content:space-between; align-items:flex-end; border-bottom:1px solid #000; padding:4px 0 2px; font-size:16px; }
+  .nd input { font:inherit; border:0; border-bottom:1px dashed #98a2b3; background:#fffef2; width:150px; }
+  .nd input[type=date] { width:150px; font-size:14px; }
+  .roc { margin-left:8px; }
+  table.form { width:100%; border-collapse:collapse; font-size:16px; table-layout:fixed; }
+  table.form td { border-top:1px solid #000; border-bottom:1px solid #000; }
+  table.form td.k { width:19%; vertical-align:top; padding:4px 6px; border-right:1px solid #000; }
+  table.form tr.th td { text-align:center; height:30px; }
+  table.form tr.th td:last-child { text-align:left; padding-left:6px; }
+  table.form tr.ph td { height:458px; }
+  table.form textarea { width:100%; height:400px; display:block; margin-top:4px; font:inherit; font-size:15px; border:1px dashed #d0d5dd; background:#fffef2; resize:none; padding:3px; }
+  .slots { display:flex; justify-content:center; align-items:center; gap:10px; height:100%; padding:6px; }
+  .slot { position:relative; display:flex; align-items:center; justify-content:center; flex:0 1 auto; min-width:0; }
+  .slot img { max-height:420px; max-width:100%; display:block; cursor:pointer; border:1px solid transparent; }
+  .slots.two .slot { flex:1 1 0; }
+  .slot img:hover { border-color:var(--acc); }
+  .slot .x { position:absolute; top:4px; right:4px; width:26px; height:26px; border-radius:50%; border:0; background:rgba(0,0,0,.6); color:#fff; padding:0; font-size:15px; line-height:26px; font-family:sans-serif; }
+  .slot .tag { position:absolute; left:4px; bottom:4px; background:rgba(0,0,0,.6); color:#fff; font-size:11px; padding:1px 6px; border-radius:4px; font-family:"Microsoft JhengHei",sans-serif; }
+  .add { flex:0 0 96px; border:2px dashed #98a2b3; color:var(--mute); background:#f9fafb; border-radius:8px; width:96px; height:180px; padding:4px; font-family:"Microsoft JhengHei",sans-serif; }
+  .addpage { display:block; margin:6px auto 22px; font-family:"Microsoft JhengHei",sans-serif; }
+  /* 換照片的視窗 */
+  dialog { border:0; border-radius:12px; padding:0; width:min(1100px,94vw); max-height:90vh; }
+  dialog::backdrop { background:rgba(0,0,0,.45); }
+  .dh { display:flex; align-items:center; gap:10px; padding:12px 16px; border-bottom:1px solid var(--line); position:sticky; top:0; background:#fff; }
+  .dh b { flex:1; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(170px,1fr)); gap:10px; padding:14px 16px; }
+  .pic { border:2px solid transparent; border-radius:8px; padding:4px; cursor:pointer; background:#f9fafb; font-size:12px; }
+  .pic:hover { border-color:var(--acc); }
+  .pic.used { opacity:.55; }
+  .pic img { width:100%; height:130px; object-fit:contain; background:#eee; display:block; }
+  .pic .m { color:var(--mute); margin-top:3px; line-height:1.35; }
+  .pic .tape { color:#9a5b00; font-weight:bold; }
+  .prog { height:6px; background:#eaecf0; border-radius:3px; overflow:hidden; width:200px; display:inline-block; vertical-align:middle; }
+  .prog i { display:block; height:100%; background:var(--acc); }
+  .wait { text-align:center; padding:60px 0; color:var(--mute); }
+  @media (max-width:1100px) { .ptools { position:static; flex-direction:row; margin-bottom:8px; } .pnum { position:static; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>施工照片填表</h1>
+  <span class="hint" style="margin:0">勾資料夾 → 開始排版 → 檢查、改 → 產生 Word</span>
+  <span class="sp"></span>
+  <button id="quit">結束</button>
+</header>
 <main>
-<section class="card head">
-<div><label for="stop">檢查停留點</label><input id="stop"></div>
-<div><label for="date">日期</label><input id="date" type="date"></div>
-<div><label for="no">編號（選填）</label><input id="no"></div>
-</section>
-<section class="pages" id="pages"></section>
+  <section class="card" id="pick">
+    <h2>1. 選要產生 Word 的資料夾</h2>
+    <p class="hint">每個資料夾會產生一份 Word，存在那個資料夾裡。「還沒產生」和「有新照片」的已先幫你勾好，可以自己改。</p>
+    <table class="list"><thead><tr><th style="width:34px"><input type="checkbox" id="all" title="全選"></th><th>資料夾（檢查停留點）</th><th>照片</th><th>狀態</th><th>已有的 Word</th></tr></thead><tbody id="flist"><tr><td colspan="5">讀取中…</td></tr></tbody></table>
+    <div class="row-btns"><button class="pri" id="start">開始排版</button><span class="hint" id="pickmsg" style="margin:0"></span></div>
+  </section>
+  <section id="work" hidden>
+    <div class="tabs" id="tabs"></div>
+    <div id="pane"></div>
+  </section>
 </main>
-<div class="bar"><span id="msg">確認無誤後按「產生 Word」</span><div><button id="cancel">不產生，關閉</button> <button class="pri" id="go">產生 Word</button></div></div>
-<dialog id="dlg"><div class="top"><b id="dlgT">換照片</b>
-<label style="margin:0"><input type="checkbox" id="fUnit" checked style="width:auto"> 只看同一戶</label>
-<label style="margin:0"><input type="checkbox" id="fTape" style="width:auto"> 只看有量尺</label>
-<button id="none">這格不放照片</button><button id="close">取消</button></div><div class="grid" id="grid"></div></dialog>
+<dialog id="dlg">
+  <div class="dh"><b id="dtitle">選一張照片</b><button id="dclose">取消</button></div>
+  <div class="grid" id="dgrid"></div>
+</dialog>
 <script>
-{
-const D=__DATA__;
-const $=s=>document.querySelector(s);
-const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-$("#stop").value=D.head.stop;$("#date").value=D.head.date;$("#no").value=D.head.no||"";
-const rows=D.rows; // [{label,desc,photo}] 4 筆，每 2 筆一頁
-function render(){
-  let h="";
-  for(let p=0;p<rows.length;p+=2){
-    h+=`<div class="card page"><h2>第 ${p/2+1} 頁</h2>`;
-    for(const i of [p,p+1]){const r=rows[i];if(!r)continue;const ph=r.photo!=null?D.photos[r.photo]:null;
-      h+=`<div class="slot"><div class="ph" data-i="${i}" title="點一下換照片">${ph?`<img src="/img/${r.photo}" alt=""><span>${esc(ph.unit)} ${esc(ph.time)}${ph.tape?" 有量尺":""}</span>`:'<span>（沒有照片，點一下選）</span>'}</div>
-      <div><b>${i%2?"量尺細節":"整體"}</b>${ph?`<div style="font-size:13px;color:var(--mute)">${esc(ph.name)}</div>`:""}
-      <label for="d${i}" style="margin-top:8px">施工說明</label><textarea id="d${i}" data-i="${i}">${esc(r.desc)}</textarea></div></div>`}
-    h+=`</div>`}
-  $("#pages").innerHTML=h;
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const enc = encodeURIComponent;
+let META = {}, FOLDERS = [];
+const J = {};          // 資料夾 -> {state, done, total, error, data}
+let cur = null;
+
+async function api(path, body) {
+  const r = await fetch(path, body ? {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(body)} : {});
+  return r.json();
 }
-render();
-$("#pages").addEventListener("input",e=>{const i=e.target.dataset.i;if(i!=null)rows[i].desc=e.target.value});
-let cur=null;
-function grid(){
-  const r=rows[cur],ref=r.photo!=null?D.photos[r.photo]:null;
-  const list=D.photos.map((p,i)=>[p,i]).filter(([p])=>(!$("#fUnit").checked||!ref||p.unit===ref.unit)&&(!$("#fTape").checked||p.tape));
-  $("#grid").innerHTML=list.map(([p,i])=>`<figure data-p="${i}"><img loading="lazy" src="/img/${i}" alt=""><figcaption>${esc(p.unit)} ${esc(p.time)}${p.tape?'<span class="tag">量尺</span>':""}${p.portrait?"":'<span class="tag">橫</span>'}<br>${esc(p.content)}</figcaption></figure>`).join("")||'<p style="padding:16px">沒有符合的照片</p>';
+const roc = d => { const m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(d || ""); return m ? `${m[1]-1911} 年 ${m[2]} 月 ${m[3]} 日` : ""; };
+const rocC = d => { const m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(d || ""); return m ? `${m[1]-1911}${m[2]}${m[3]}` : ""; };
+const safe = s => String(s).replace(/[\\/:*?"<>|\s]+/g, "_").replace(/^_+|_+$/g, "");
+const autoName = h => `施工紀錄照片_${safe(h.stop)}_${rocC(h.date)}`;
+
+// ---------- 1. 資料夾清單 ----------
+async function loadFolders() {
+  const r = await api("/api/folders");
+  META = r; FOLDERS = r.folders;
+  const cls = {"還沒產生":"todo","有新照片":"new","已產生":"done"};
+  $("#flist").innerHTML = FOLDERS.length ? FOLDERS.map((f, i) => {
+    const on = f.pre || (!FOLDERS.some(x => x.pre) && (f.status === "還沒產生" || f.status === "有新照片"));
+    return `<tr class="${f.photos ? "" : "off"}"><td><input type="checkbox" data-i="${i}" ${on && f.photos ? "checked" : ""} ${f.photos ? "" : "disabled"}></td>
+      <td><label for="">${esc(f.name)}</label></td><td>${f.photos} 張</td>
+      <td><span class="st ${cls[f.status] || ""}">${esc(f.status)}</span></td>
+      <td class="docs">${f.docs.map(esc).join("<br>") || "—"}</td></tr>`;
+  }).join("") : `<tr><td colspan="5">照片資料夾裡沒有子資料夾。請把每次查驗的照片放成一個資料夾（資料夾名稱寫檢查停留點，例如 A棟-3F-浴室防水）。</td></tr>`;
+  $("#flist").querySelectorAll("tr").forEach(tr => tr.addEventListener("click", e => {
+    const cb = tr.querySelector("input"); if (cb && !cb.disabled && e.target !== cb) cb.checked = !cb.checked; countPick();
+  }));
+  $("#flist").addEventListener("change", countPick);
+  countPick();
 }
-$("#pages").addEventListener("click",e=>{const ph=e.target.closest(".ph");if(!ph)return;cur=+ph.dataset.i;$("#dlgT").textContent=`第 ${Math.floor(cur/2)+1} 頁 ${cur%2?"量尺細節":"整體"}：選一張`;grid();$("#dlg").showModal()});
-$("#fUnit").onchange=grid;$("#fTape").onchange=grid;$("#close").onclick=()=>$("#dlg").close();
-$("#none").onclick=()=>{rows[cur].photo=null;$("#dlg").close();render()};
-$("#grid").addEventListener("click",e=>{const f=e.target.closest("figure");if(!f)return;const p=+f.dataset.p;const r=rows[cur];const old=r.photo!=null?D.photos[r.photo].content:null;
-  if(!r.desc||r.desc===old)r.desc=D.photos[p].content;r.photo=p;$("#dlg").close();render()});
-async function send(path,body){const r=await fetch(path,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});return r.json()}
-$("#go").onclick=async()=>{$("#go").disabled=true;$("#msg").className="";$("#msg").textContent="產生中…";
-  try{const r=await send("/build",{head:{stop:$("#stop").value,date:$("#date").value,no:$("#no").value},rows});
-    if(r.ok){$("#msg").className="ok";$("#msg").textContent="完成！已存成 "+r.file+"，可以關掉這個分頁。";}
-    else{$("#msg").className="bad";$("#msg").textContent="失敗："+r.error;$("#go").disabled=false}}
-  catch(e){$("#msg").className="bad";$("#msg").textContent="連不到程式，黑色視窗是不是關掉了？";$("#go").disabled=false}};
-$("#cancel").onclick=async()=>{try{await send("/cancel",{})}catch(e){}$("#msg").textContent="已取消，可以關掉這個分頁。"};
+function picked() { return [...$("#flist").querySelectorAll("input:checked")].map(c => FOLDERS[c.dataset.i].name); }
+function countPick() { const n = picked().length; $("#pickmsg").textContent = n ? `已勾 ${n} 個資料夾` : "還沒勾資料夾"; $("#start").disabled = !n; }
+$("#all").addEventListener("change", e => { $("#flist").querySelectorAll("input:not(:disabled)").forEach(c => c.checked = e.target.checked); countPick(); });
+
+$("#start").addEventListener("click", async () => {
+  const names = picked(); if (!names.length) return;
+  names.forEach(n => { if (!J[n]) J[n] = {state:"queued", done:0, total:0}; });
+  await api("/api/start", {names});
+  $("#work").hidden = false;
+  if (!cur || !J[cur]) cur = names[0];
+  renderTabs(); renderPane(); poll();
+  $("#work").scrollIntoView({behavior:"smooth"});
+});
+
+// ---------- 進度 ----------
+let polling = false;
+async function poll() {
+  if (polling) return; polling = true;
+  while (true) {
+    const st = await api("/api/status");
+    let busy = false;
+    for (const [n, s] of Object.entries(st)) {
+      if (!J[n]) continue;
+      const was = J[n].state;
+      Object.assign(J[n], s);
+      if (s.state === "ready" && !J[n].data) {
+        const d = await api("/api/job/" + enc(n));
+        d.base = d.file.replace(/\.docx$/, ""); d.fileEdited = false;
+        J[n].data = d;
+      }
+      if (s.state === "queued") busy = true;
+      if (was !== J[n].state || s.state === "queued") { renderTabs(); if (n === cur && (was !== J[n].state || !J[n].data)) renderPane(); }
+    }
+    if (!busy) break;
+    await new Promise(r => setTimeout(r, 700));
+  }
+  polling = false;
 }
-</script></body></html>
+
+function renderTabs() {
+  $("#tabs").innerHTML = Object.keys(J).map(n => {
+    const j = J[n];
+    const t = j.state === "ready" ? (j.saved ? "✓ 已存" : "可檢查") : j.state === "error" ? "失敗" : j.total ? `讀取 ${j.done}/${j.total}` : "排隊中";
+    return `<button class="tab ${n === cur ? "on" : ""}" data-n="${esc(n)}">${esc(n)}<small>${t}</small></button>`;
+  }).join("") + (Object.values(J).filter(j => j.data).length > 1 ? `<button class="sm" id="buildall" style="margin-left:auto">全部產生 Word</button>` : "");
+  $("#tabs").querySelectorAll(".tab").forEach(b => b.onclick = () => { cur = b.dataset.n; renderTabs(); renderPane(); });
+  const ba = $("#buildall"); if (ba) ba.onclick = buildAll;
+}
+
+// ---------- 2. Word 版面 ----------
+function renderPane() {
+  const j = J[cur]; const P = $("#pane");
+  if (!j) { P.innerHTML = ""; return; }
+  if (j.state === "error") { P.innerHTML = `<div class="card"><b>${esc(cur)}</b> 讀取失敗：${esc(j.error)}</div>`; return; }
+  if (!j.data) {
+    const pct = j.total ? Math.round(j.done / j.total * 100) : 0;
+    P.innerHTML = `<div class="wait">正在讀照片的浮水印並排版… ${j.total ? `${j.done}/${j.total} 張` : "排隊中"}<br><br><span class="prog"><i style="width:${pct}%"></i></span><br><br>第一次讀一張約 2～3 秒，讀過的下次會很快。</div>`;
+    return;
+  }
+  const d = j.data, h = d.head;
+  P.innerHTML = `<div class="bar"><b>檔名</b><input class="fn" id="fn" value="${esc(d.base)}"><span>.docx</span>
+      <button class="pri" id="build">產生 Word</button><span class="msg" id="bmsg"></span></div>` +
+    d.pages.map((pg, pi) => `
+    <div class="paper" data-p="${pi}">
+      <span class="pnum">第 ${pi + 1} 頁</span>
+      <div class="ptools">
+        <button class="sm" data-act="up" ${pi ? "" : "disabled"}>↑ 上移</button>
+        <button class="sm" data-act="down" ${pi < d.pages.length - 1 ? "" : "disabled"}>↓ 下移</button>
+        <button class="sm" data-act="del">刪除這頁</button>
+      </div>
+      <div class="proj">${esc(h.proj)}</div>
+      <div class="hl">建造執照號碼：${esc(h.lic)}</div>
+      <div class="hl">承攬廠商：${esc(h.con)}</div>
+      <div class="hl">檢查停留點：<input data-h="stop" value="${esc(h.stop)}"></div>
+      <div class="nd"><span>編號：<input data-h="no" value="${esc(h.no)}" placeholder="（可空白）"></span>
+        <span>日期：<input type="date" data-h="date" value="${esc(h.date)}"><span class="roc">${roc(h.date)}</span></span></div>
+      <table class="form"><colgroup><col style="width:19%"><col></colgroup><tr class="th"><td class="k">項目</td><td>現況照片</td></tr>
+      ${pg.rows.map((r, ri) => `<tr class="ph"><td class="k">施工說明：<textarea data-r="${ri}">${esc(r.desc)}</textarea></td>
+        <td><div class="slots ${r.photos.length === 2 ? "two" : "one"}">
+          ${r.photos.map((ix, k) => { const p = d.photos[ix] || {}; return `<div class="slot"><img src="/img/${enc(cur)}/${ix}" data-r="${ri}" data-k="${k}" title="點一下換照片：${esc(p.name)}">
+            <button class="x" data-r="${ri}" data-k="${k}" title="拿掉這張">×</button><span class="tag">${esc(p.unit || "")} ${esc(p.time || "")}${p.tape ? " 量尺" : ""}</span></div>`; }).join("")}
+          ${r.photos.length < 2 ? `<button class="add" data-r="${ri}">＋ 加照片<br><small>${r.photos.length ? "（兩張會並排）" : ""}</small></button>` : ""}
+        </div></td></tr>`).join("")}
+      </table>
+    </div>
+    <button class="sm addpage" data-after="${pi}">＋ 在這頁後面加一頁</button>`).join("");
+
+  $("#fn").oninput = e => { d.base = e.target.value; d.fileEdited = true; };
+  $("#build").onclick = () => build(cur);
+  P.querySelectorAll("[data-h]").forEach(inp => inp.addEventListener("input", e => {
+    const k = e.target.dataset.h; h[k] = e.target.value;
+    P.querySelectorAll(`[data-h="${k}"]`).forEach(o => { if (o !== e.target) o.value = h[k]; });
+    if (k === "date") P.querySelectorAll(".roc").forEach(o => o.textContent = roc(h.date));
+    if (!d.fileEdited && (k === "stop" || k === "date")) { d.base = autoName(h); $("#fn").value = d.base; }
+  }));
+  P.querySelectorAll(".paper").forEach(paper => {
+    const pi = +paper.dataset.p, pg = d.pages[pi];
+    paper.querySelectorAll("textarea").forEach(t => t.oninput = () => pg.rows[+t.dataset.r].desc = t.value);
+    paper.querySelectorAll(".slot img").forEach(im => im.onclick = () => choose(pi, +im.dataset.r, +im.dataset.k));
+    paper.querySelectorAll(".slot .x").forEach(b => b.onclick = () => { pg.rows[+b.dataset.r].photos.splice(+b.dataset.k, 1); renderPane(); });
+    paper.querySelectorAll(".add").forEach(b => b.onclick = () => choose(pi, +b.dataset.r, -1));
+    paper.querySelectorAll("[data-act]").forEach(b => b.onclick = () => {
+      const a = b.dataset.act;
+      if (a === "del") { if (d.pages.length === 1) return alert("至少要留一頁"); if (!confirm(`刪除第 ${pi + 1} 頁？`)) return; d.pages.splice(pi, 1); }
+      if (a === "up") [d.pages[pi - 1], d.pages[pi]] = [d.pages[pi], d.pages[pi - 1]];
+      if (a === "down") [d.pages[pi + 1], d.pages[pi]] = [d.pages[pi], d.pages[pi + 1]];
+      renderPane();
+    });
+  });
+  P.querySelectorAll(".addpage").forEach(b => b.onclick = () => {
+    const at = +b.dataset.after + 1;
+    const desc = d.pages[at - 1]?.rows[0]?.desc.split("\n")[0] || "";
+    d.pages.splice(at, 0, {rows:[{desc, photos:[]}, {desc, photos:[]}]});
+    renderPane();
+    document.querySelector(`.paper[data-p="${at}"]`)?.scrollIntoView({behavior:"smooth"});
+  });
+}
+
+// ---------- 選照片 ----------
+function choose(pi, ri, k) {
+  const d = J[cur].data, row = d.pages[pi].rows[ri];
+  const used = new Set(d.pages.flatMap(p => p.rows.flatMap(r => r.photos)));
+  $("#dtitle").textContent = `第 ${pi + 1} 頁第 ${ri + 1} 格：${k < 0 ? "加一張照片" : "換成哪一張"}（淡色＝已經用了）`;
+  $("#dgrid").innerHTML = d.photos.map((p, i) => `<div class="pic ${used.has(i) ? "used" : ""}" data-i="${i}">
+      <img loading="lazy" src="/img/${enc(cur)}/${i}"><div class="m">${esc(p.unit || "?")}　${esc(p.time)} ${p.tape ? '<span class="tape">量尺</span>' : ""}<br>${esc(p.content || "（沒讀到施工內容）")}<br>${esc(p.name)}</div></div>`).join("");
+  $("#dgrid").querySelectorAll(".pic").forEach(el => el.onclick = () => {
+    const i = +el.dataset.i;
+    if (k < 0) row.photos.push(i); else row.photos[k] = i;
+    if (!row.desc.trim() && d.photos[i].content) row.desc = d.photos[i].content;
+    $("#dlg").close(); renderPane();
+  });
+  $("#dlg").showModal();
+}
+$("#dclose").onclick = () => $("#dlg").close();
+
+// ---------- 產生 ----------
+async function build(name) {
+  const j = J[name], d = j.data;
+  const empty = d.pages.findIndex(p => p.rows.every(r => !r.photos.length));
+  if (empty >= 0 && name === cur && !confirm(`第 ${empty + 1} 頁沒有照片，還是要產生嗎？`)) return false;
+  const msg = name === cur ? $("#bmsg") : null;
+  if (msg) { msg.className = "msg"; msg.textContent = "產生中…"; }
+  const r = await api("/api/build", {folder:name, head:d.head, pages:d.pages, file:d.base});
+  if (r.ok) { j.saved = true; if (msg) { msg.className = "msg ok"; msg.textContent = `✓ 已存到資料夾「${name}」：${r.file}（${r.pages} 頁）`; } }
+  else if (msg) { msg.className = "msg err"; msg.textContent = "沒存成：" + r.error; }
+  renderTabs();
+  return r;
+}
+async function buildAll() {
+  const out = [];
+  for (const [n, j] of Object.entries(J)) if (j.data) { const r = await build(n); out.push(`${n}：${r.ok ? "✓ " + r.file : "✗ " + r.error}`); }
+  alert(out.join("\n"));
+}
+
+$("#quit").onclick = async () => {
+  if (Object.values(J).some(j => j.data && !j.saved) && !confirm("有資料夾還沒按「產生 Word」，確定要結束？")) return;
+  await api("/api/quit", {}).catch(() => {});
+  document.body.innerHTML = '<main><div class="card"><h2>已結束</h2><p>可以關掉這個分頁了。</p></div></main>';
+};
+loadFolders();
+</script>
+</body>
+</html>
