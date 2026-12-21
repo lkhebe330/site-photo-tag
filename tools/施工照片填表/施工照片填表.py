@@ -29,6 +29,7 @@ DEFAULT = {
     "工程名稱": "",
     "建造執照號碼": "",
     "承攬廠商": "",
+    "檔名格式": "施工紀錄照片-({停留點})",  # 可用 {停留點}、{民國日期}；網頁上還能再改
     "Word存放資料夾": "",  # 空白＝存在各自的照片資料夾裡；可用 {1}{2}… 代表照片資料夾第幾層的名稱
 }
 EXTS = {".jpg", ".jpeg", ".png", ".heic", ".webp"}
@@ -383,8 +384,11 @@ def pick_rows(info, pages=2):
 BATHS = ("主浴", "次浴", "客浴", "公浴")
 
 
-def list_photos(folder):
+def list_photos(folder, deep=False):
     # 照片直接放，或放在 主浴\、次浴\ 子資料夾（子資料夾名稱就當作浴室）
+    if deep:  # 子資料夾（例如 試水）的照片也一起
+        return sorted(p for p in folder.rglob("*") if p.is_file() and p.suffix.lower() in EXTS
+                      and not any(x.startswith(("_", ".")) for x in p.relative_to(folder).parts[:-1]))
     out = []
     for d in [folder] + [x for x in folder.iterdir() if x.is_dir() and x.name in BATHS]:
         out += [p for p in d.iterdir() if p.is_file() and p.suffix.lower() in EXTS]
@@ -433,17 +437,22 @@ def safe_name(s):
     return re.sub(r'[\\/:*?"<>|\s]+', "_", s).strip("_")
 
 
-def out_name(stop, date):
-    return f"施工紀錄照片-{safe_name(stop)}-{roc_compact(date)}.docx"
+def out_name(stop, date, fmt="施工紀錄照片-({停留點})"):
+    t = (fmt or "施工紀錄照片-({停留點})").replace("{停留點}", stop).replace("{民國日期}", roc_compact(date))
+    return safe_name(t.removesuffix(".docx")) + ".docx"
 
 
-def out_dir(s, folder, rel=""):
+def target_dir(s, folder, rel=""):
     t = s.get("Word存放資料夾") or ""
     if not t:
         return folder
     parts = rel.split("/") if rel else [folder.name]
     t = re.sub(r"\{(\d+)\}", lambda m: parts[int(m.group(1)) - 1] if 0 < int(m.group(1)) <= len(parts) else "", t)
-    d = resolve(t)
+    return resolve(t)
+
+
+def out_dir(s, folder, rel=""):
+    d = target_dir(s, folder, rel)
     d.mkdir(parents=True, exist_ok=True)
     return d
 
@@ -474,9 +483,9 @@ def remember_doc(folder, out):
         pass
 
 
-def analyze(folder, s, progress=None, verbose=True, label=None):
+def analyze(folder, s, progress=None, verbose=True, label=None, deep=False):
     """讀浮水印、挑照片。回傳 info（每張照片的資料＋縮圖）、head、pages（每頁兩列，每列 0～2 張照片）。"""
-    photos = list_photos(folder)
+    photos = list_photos(folder, deep)
     if not photos:
         return None
     info = []
@@ -501,8 +510,8 @@ def analyze(folder, s, progress=None, verbose=True, label=None):
                 cache_file.write_text(json.dumps(cache, ensure_ascii=False), encoding="utf-8")
             except OSError:
                 pass
-        if p.parent != folder and not bath_key(wm["content"]):
-            if p.parent.name in ("主浴", "次浴", "客浴", "公浴"):
+        if p.parent != folder and p.parent.name in BATHS and not bath_key(wm["content"]):
+            if True:
                 wm["content"] = f"{wm['content']}({p.parent.name})"
             wm["bath"] = p.parent.name
         t = exif_time(p)   # 排序用拍攝時間：照片 EXIF > 浮水印時間 > 檔案修改時間
@@ -567,7 +576,7 @@ def process_auto(folder, s, force=False, rel=""):
     if outs and not force and min(o.stat().st_mtime for o in outs) >= max(p.stat().st_mtime for p in photos):
         return "skip"
     info, head, pages = analyze(folder, s, label=label_of(rel) if rel else None)
-    out = out_dir(s, folder, rel) / out_name(head["stop"], head["date"])
+    out = out_dir(s, folder, rel) / out_name(head["stop"], head["date"], s.get("檔名格式"))
     n = build_from_pages(head, pages, info, out)
     remember_doc(folder, out)
     return f"{out.name}（{n} 頁）"
@@ -586,24 +595,26 @@ def run_app(root, s, preselect=()):
 
     def folders():
         out = []
-        for rel in find_jobs(root):
+        rels = find_jobs(root)
+        for rel in rels:
             d = root / rel
+            parent = next((r for r in sorted(rels, key=len, reverse=True) if rel.startswith(r + "/")), "")
             ph = list_photos(d)
             docs = made_docs(s, d)
             newest = max((p.stat().st_mtime for p in ph), default=0)
             st = "沒有照片" if not ph else "還沒產生" if not docs else \
                 "有新照片" if newest > docs[-1].stat().st_mtime else "已產生"
             out.append({"name": rel, "photos": len(ph), "docs": [x.name for x in docs], "status": st,
-                        "pre": rel in preselect})
+                        "pre": rel in preselect, "parent": parent})
         return out
 
-    def work(name):
+    def work(name, deep=False):
         def prog(n, t):
             with lock:
                 jobs[name].update(done=n, total=t)
         try:
             print(f"[{name}] 讀取照片中…")
-            r = analyze(root / name, s, prog, verbose=False, label=label_of(name))
+            r = analyze(root / name, s, prog, verbose=False, label=label_of(name), deep=deep)
             if r is None:
                 raise ValueError("資料夾裡沒有照片")
             info, head, pages = r
@@ -617,8 +628,8 @@ def run_app(root, s, preselect=()):
 
     def queue(names):
         def run():
-            for n in names:
-                work(n)
+            for n, deep in names:
+                work(n, deep)
         threading.Thread(target=run, daemon=True).start()
 
     page = (HERE / "檢查畫面.html").read_text(encoding="utf-8")
@@ -643,7 +654,7 @@ def run_app(root, s, preselect=()):
                 return self.reply(body=page.encode("utf-8"), ctype="text/html; charset=utf-8")
             if path == "/api/folders":
                 return self.reply({"folders": folders(), "proj": s["工程名稱"], "lic": s["建造執照號碼"],
-                                   "con": s["承攬廠商"], "root": str(root),
+                                   "con": s["承攬廠商"], "root": str(root), "fmt": s.get("檔名格式") or "",
                                    "outdir": str(resolve(s["Word存放資料夾"])) if s.get("Word存放資料夾") else ""})
             if path == "/api/status":
                 with lock:
@@ -657,7 +668,8 @@ def run_app(root, s, preselect=()):
                         return self.reply({"error": "還沒準備好"}, 404)
                     return self.reply({
                         "head": j["head"], "pages": j["pages"],
-                        "file": out_name(j["head"]["stop"], j["head"]["date"]),
+                        "file": out_name(j["head"]["stop"], j["head"]["date"], s.get("檔名格式")),
+                        "dir": str(target_dir(s, root / name, name)),
                         "photos": [{"name": x["path"].name, "unit": x["unit"], "time": x["t"].strftime("%m/%d %H:%M"),
                                     "content": x["content"], "tape": bool(x["tape"]),
                                     "portrait": bool(x["portrait"])} for x in j["info"]]})
@@ -676,10 +688,13 @@ def run_app(root, s, preselect=()):
             body = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
             if path == "/api/start":
                 names = [n for n in body.get("names", []) if ".." not in n.split("/") and (root / n).is_dir()]
+                merge = set(body.get("merge") or [])   # 這些資料夾連子資料夾的照片一起
                 with lock:
-                    todo = [n for n in names if jobs.get(n, {}).get("state") not in ("queued", "ready")]
-                    for n in todo:
-                        jobs[n] = {"state": "queued", "done": 0, "total": 0}
+                    todo = [(n, n in merge) for n in names
+                            if jobs.get(n, {}).get("state") not in ("queued", "ready")
+                            or jobs[n].get("deep") != (n in merge)]
+                    for n, deep in todo:
+                        jobs[n] = {"state": "queued", "done": 0, "total": 0, "deep": deep}
                 queue(todo)
                 return self.reply({"ok": True})
             if path == "/api/build":
@@ -690,11 +705,19 @@ def run_app(root, s, preselect=()):
                     return self.reply({"ok": False, "error": "這個資料夾還沒排好"})
                 try:
                     h = dict(j["head"])
-                    h.update({k: str(body["head"].get(k, "")).strip() for k in ("stop", "date", "no")})
+                    h.update({k: str(body["head"].get(k, "")).strip() for k in ("proj", "lic", "con", "stop", "date", "no")})
                     if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", h["date"]):
                         raise ValueError("日期格式不對")
-                    fn = safe_name(str(body.get("file") or out_name(h["stop"], h["date"])).removesuffix(".docx"))
-                    out = out_dir(s, root / name, name) / (fn + ".docx")
+                    fn = safe_name(str(body.get("file") or out_name(h["stop"], h["date"], s.get("檔名格式"))).removesuffix(".docx"))
+                    if not fn:
+                        raise ValueError("檔名是空的")
+                    dd = str(body.get("dir") or "").strip()
+                    if dd:
+                        od = resolve(dd)
+                        od.mkdir(parents=True, exist_ok=True)
+                    else:
+                        od = out_dir(s, root / name, name)
+                    out = od / (fn + ".docx")
                     n = build_from_pages(h, body.get("pages") or [], j["info"], out)
                     remember_doc(root / name, out)
                     print(f"[{name}] 已存成 {out}（{n} 頁）")

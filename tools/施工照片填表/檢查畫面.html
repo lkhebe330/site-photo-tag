@@ -44,6 +44,7 @@
   .pnum { position:absolute; left:-56px; top:4px; color:var(--mute); font-size:13px; font-family:"Microsoft JhengHei",sans-serif; }
   .proj { text-align:center; font-size:26px; font-weight:bold; margin:4px 0 10px; }
   .hl { font-size:18px; line-height:30px; }
+  .proj input { font:inherit; text-align:center; width:100%; border:0; border-bottom:1px dashed #98a2b3; background:#fffef2; }
   .hl input { font:inherit; border:0; border-bottom:1px dashed #98a2b3; padding:0 2px; width:360px; background:#fffef2; }
   .nd { display:flex; justify-content:space-between; align-items:flex-end; border-bottom:1px solid #000; padding:4px 0 2px; font-size:16px; }
   .nd input { font:inherit; border:0; border-bottom:1px dashed #98a2b3; background:#fffef2; width:150px; }
@@ -121,7 +122,7 @@ async function api(path, body) {
 const roc = d => { const m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(d || ""); return m ? `${m[1]-1911} 年 ${m[2]} 月 ${m[3]} 日` : ""; };
 const rocC = d => { const m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(d || ""); return m ? `${m[1]-1911}${m[2]}${m[3]}` : ""; };
 const safe = s => String(s).replace(/[\\/:*?"<>|\s]+/g, "_").replace(/^_+|_+$/g, "");
-const autoName = h => `施工紀錄照片-${safe(h.stop)}-${rocC(h.date)}`;
+const autoName = h => safe((META.fmt || "施工紀錄照片-({停留點})").replace("{停留點}", h.stop).replace("{民國日期}", rocC(h.date)).replace(/\.docx$/, ""));
 
 // ---------- 1. 資料夾清單 ----------
 async function loadFolders() {
@@ -132,7 +133,7 @@ async function loadFolders() {
   $("#flist").innerHTML = FOLDERS.length ? FOLDERS.map((f, i) => {
     const on = f.pre || (!FOLDERS.some(x => x.pre) && (f.status === "還沒產生" || f.status === "有新照片"));
     return `<tr class="${f.photos ? "" : "off"}"><td><input type="checkbox" data-i="${i}" ${on && f.photos ? "checked" : ""} ${f.photos ? "" : "disabled"}></td>
-      <td>${esc(f.name.replace(/\//g, "\\"))}</td><td>${f.photos} 張</td>
+      <td>${esc(f.name.replace(/\//g, "\\"))}${f.parent ? `<br><select data-merge="${i}" onclick="event.stopPropagation()"><option value="">另外產生一份 Word</option><option value="1">併到「${esc(f.parent.split("/").pop())}」那份 Word</option></select>` : ""}</td><td>${f.photos} 張</td>
       <td><span class="st ${cls[f.status] || ""}">${esc(f.status)}</span></td>
       <td class="docs">${f.docs.map(esc).join("<br>") || "—"}</td></tr>`;
   }).join("") : `<tr><td colspan="5">照片資料夾裡沒有子資料夾。請把每次查驗的照片放成一個資料夾（資料夾名稱寫檢查停留點，例如 A棟-3F-浴室防水）。</td></tr>`;
@@ -147,9 +148,20 @@ function countPick() { const n = picked().length; $("#pickmsg").textContent = n 
 $("#all").addEventListener("change", e => { $("#flist").querySelectorAll("input:not(:disabled)").forEach(c => c.checked = e.target.checked); countPick(); });
 
 $("#start").addEventListener("click", async () => {
-  const names = picked(); if (!names.length) return;
-  names.forEach(n => { if (!J[n]) J[n] = {state:"queued", done:0, total:0}; });
-  await api("/api/start", {names});
+  let names = picked(); if (!names.length) return;
+  const merge = [];
+  $("#flist").querySelectorAll("select[data-merge]").forEach(sel => {
+    const f = FOLDERS[sel.dataset.merge];
+    if (sel.value && names.includes(f.name)) {
+      names = names.filter(n => n !== f.name);
+      if (!names.includes(f.parent)) names.push(f.parent);
+      merge.push(f.parent);
+      if (J[f.parent] && !J[f.parent].deep) delete J[f.parent];
+    }
+  });
+  merge.forEach(m => { if (J[m]) J[m].deep = true; });
+  names.forEach(n => { if (!J[n]) J[n] = {state:"queued", done:0, total:0, deep: merge.includes(n)}; });
+  await api("/api/start", {names, merge});
   $("#work").hidden = false;
   if (!cur || !J[cur]) cur = names[0];
   renderTabs(); renderPane(); poll();
@@ -203,7 +215,8 @@ function renderPane() {
   }
   const d = j.data, h = d.head;
   P.innerHTML = `<div class="bar"><b>檔名</b><input class="fn" id="fn" value="${esc(d.base)}"><span>.docx</span>
-      <button class="pri" id="build">產生 Word</button><span class="msg" id="bmsg"></span></div>` +
+      <button class="pri" id="build">產生 Word</button><span class="msg" id="bmsg"></span>
+      <div style="flex-basis:100%;display:flex;gap:10px;align-items:center"><b>存到</b><input class="fn" id="dir" value="${esc(d.dir)}"></div></div>` +
     d.pages.map((pg, pi) => `
     <div class="paper" data-p="${pi}">
       <span class="pnum">第 ${pi + 1} 頁</span>
@@ -212,9 +225,9 @@ function renderPane() {
         <button class="sm" data-act="down" ${pi < d.pages.length - 1 ? "" : "disabled"}>↓ 下移</button>
         <button class="sm" data-act="del">刪除這頁</button>
       </div>
-      <div class="proj">${esc(h.proj)}</div>
-      <div class="hl">建造執照號碼：${esc(h.lic)}</div>
-      <div class="hl">承攬廠商：${esc(h.con)}</div>
+      <div class="proj"><input data-h="proj" value="${esc(h.proj)}"></div>
+      <div class="hl">建造執照號碼：<input data-h="lic" value="${esc(h.lic)}"></div>
+      <div class="hl">承攬廠商：<input data-h="con" value="${esc(h.con)}"></div>
       <div class="hl">檢查停留點：<input data-h="stop" value="${esc(h.stop)}"></div>
       <div class="nd"><span>編號：<input data-h="no" value="${esc(h.no)}" placeholder="（可空白）"></span>
         <span>日期：<input type="date" data-h="date" value="${esc(h.date)}"><span class="roc">${roc(h.date)}</span></span></div>
@@ -230,6 +243,7 @@ function renderPane() {
     <button class="sm addpage" data-after="${pi}">＋ 在這頁後面加一頁</button>`).join("");
 
   $("#fn").oninput = e => { d.base = e.target.value; d.fileEdited = true; };
+  $("#dir").oninput = e => { d.dir = e.target.value; };
   $("#build").onclick = () => build(cur);
   P.querySelectorAll("[data-h]").forEach(inp => inp.addEventListener("input", e => {
     const k = e.target.dataset.h; h[k] = e.target.value;
@@ -284,7 +298,7 @@ async function build(name) {
   if (empty >= 0 && name === cur && !confirm(`第 ${empty + 1} 頁沒有照片，還是要產生嗎？`)) return false;
   const msg = name === cur ? $("#bmsg") : null;
   if (msg) { msg.className = "msg"; msg.textContent = "產生中…"; }
-  const r = await api("/api/build", {folder:name, head:d.head, pages:d.pages, file:d.base});
+  const r = await api("/api/build", {folder:name, head:d.head, pages:d.pages, file:d.base, dir:d.dir});
   if (r.ok) { j.saved = true; if (msg) { msg.className = "msg ok"; msg.textContent = `✓ 已存成 ${r.dir}\\${r.file}（${r.pages} 頁）`; } }
   else if (msg) { msg.className = "msg err"; msg.textContent = "沒存成：" + r.error; }
   renderTabs();
