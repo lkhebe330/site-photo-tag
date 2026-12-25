@@ -10,7 +10,8 @@
 <style>
 /* 工地拍照標記（獨立網址版）
    主畫面＝全螢幕取景；上方是位置告示牌，下方是快門、缺失、備註、閃光燈。
-   拍完立刻壓浮水印、用「位置_空間_工項_缺失_備註_日期_時間.jpg」存到手機的「下載」。 */
+   拍完立刻壓浮水印、用「位置_空間_工項_階段_缺失_備註_日期_時間.jpg」存到手機的「下載」。
+   另外在這支手機留一份縮圖，給「找照片」、疊影對準和前後對比用。 */
 :root{--acc:#e8590c;--red:#c92a2a;--ink:#eef0f1;--mute:#a7adb3;--card:#202326;--line:#3a3e42;--chip:#2a2e31}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0;height:100%;background:#000;color:var(--ink);font:16px/1.5 system-ui,"Noto Sans TC",sans-serif;overflow:hidden}
@@ -21,25 +22,51 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px soli
 #vf video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 #flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;transition:opacity .15s}
 #flash.go{opacity:.7;transition:none}
-.sign{position:absolute;left:10px;right:10px;top:calc(env(safe-area-inset-top) + 10px);text-align:left;background:rgba(27,29,31,.82);color:#fff;border:0;border-left:7px solid var(--acc);border-radius:14px;padding:10px 14px;backdrop-filter:blur(6px);cursor:pointer}
+#ghost{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none}
+#ghost[hidden]{display:none}
+.tops{position:absolute;left:10px;right:10px;top:calc(env(safe-area-inset-top) + 10px);display:flex;flex-direction:column;gap:8px}
+.gbar{display:flex;align-items:center;gap:10px;background:rgba(27,29,31,.82);border-radius:14px;padding:4px 6px 4px 14px;font-size:13px}
+.gbar[hidden]{display:none}
+.gbar span{flex:none}
+.gbar input{flex:1;accent-color:var(--acc);height:44px}
+.sign{width:100%;text-align:left;background:rgba(27,29,31,.82);color:#fff;border:0;border-left:7px solid var(--acc);border-radius:14px;padding:10px 14px;backdrop-filter:blur(6px);cursor:pointer}
 .sign .loc{font-size:clamp(26px,8vw,38px);font-weight:900;line-height:1.1}
 .sign .sub{font-size:17px;font-weight:700;color:#ffd8c2;min-height:24px}
 .sign .hint{font-size:12px;color:#c3c8cd}
-.tags{position:absolute;left:10px;right:10px;bottom:10px;display:flex;gap:6px;flex-wrap:wrap;justify-content:center}
+.btm{position:absolute;left:10px;right:10px;bottom:10px;display:flex;flex-direction:column;gap:8px}
+.tags{display:flex;gap:6px;flex-wrap:wrap;justify-content:center}
+.stages{display:flex;background:rgba(0,0,0,.6);border:1.5px solid rgba(255,255,255,.35);border-radius:12px;overflow:hidden}
+.stages .sg{flex:1;min-height:44px;padding:0 4px;border:0;border-left:1px solid rgba(255,255,255,.2);background:transparent;color:#fff;font-size:15px;font-weight:700;cursor:pointer}
+.stages .sg:first-child{border-left:0}
+.stages .sg.on{background:var(--acc)}
 .tag{background:rgba(0,0,0,.6);border:1.5px solid rgba(255,255,255,.35);color:#fff;border-radius:999px;min-height:40px;padding:0 14px;font-size:15px;font-weight:700;cursor:pointer}
 .tag.on{background:var(--acc);border-color:var(--acc)}
 .tag.red.on{background:var(--red);border-color:var(--red)}
 #err{position:absolute;left:16px;right:16px;top:45%;text-align:center;background:rgba(0,0,0,.7);padding:16px;border-radius:12px;display:none}
 .bar{background:#0c0d0e;padding:12px 16px calc(env(safe-area-inset-bottom) + 14px);display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:10px}
-.thumb{width:58px;height:58px;border-radius:10px;border:2px solid #fff;background:#222 center/cover;justify-self:start;cursor:pointer;padding:0}
+.left{justify-self:start;display:flex;gap:8px;align-items:center}
+.thumb{width:52px;height:52px;border-radius:10px;border:2px solid #fff;background:#222 center/cover;cursor:pointer;padding:0;flex:none}
 .shutter{width:84px;height:84px;border-radius:50%;border:5px solid #fff;background:var(--acc);cursor:pointer;box-shadow:0 0 0 3px #0c0d0e inset}
 .shutter:active{transform:scale(.94)}
 .shutter:disabled{opacity:.5}
 .right{justify-self:end;display:flex;gap:8px}
-.ic{width:52px;height:52px;border-radius:50%;border:1.5px solid var(--line);background:var(--chip);color:#fff;font-size:20px;cursor:pointer}
+.ic{flex:none;padding:0;width:52px;height:52px;border-radius:50%;border:1.5px solid var(--line);background:var(--chip);color:#fff;font-size:20px;cursor:pointer}
 .ic.on{background:#f5c518;color:#000;border-color:#f5c518}
-.toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 120px);transform:translateX(-50%);background:rgba(0,0,0,.8);color:#fff;padding:8px 14px;border-radius:10px;font-size:13px;max-width:92vw;word-break:break-all;opacity:0;transition:opacity .2s;pointer-events:none;z-index:50}
+.toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 270px);transform:translateX(-50%);width:max-content;background:rgba(0,0,0,.8);color:#fff;padding:8px 14px;border-radius:10px;font-size:13px;max-width:92vw;word-break:break-all;opacity:0;transition:opacity .2s;pointer-events:none;z-index:50}
 .toast.show{opacity:1}
+/* 找照片 */
+.pics{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-top:12px}
+.pic{padding:0;border:1.5px solid var(--line);border-radius:10px;overflow:hidden;background:var(--chip);color:var(--ink);text-align:left;cursor:pointer;display:flex;flex-direction:column}
+.pic.on{border-color:var(--acc);box-shadow:0 0 0 2px var(--acc)}
+.pic img{width:100%;aspect-ratio:4/3;object-fit:cover;display:block;background:#111}
+.pic div{padding:6px 8px 8px;font-size:13px;line-height:1.4;overflow-wrap:anywhere}
+.pic b{display:block;font-size:15px}
+.pic .bad{color:#ff8787;font-weight:700}
+.pic .ok{color:#69db7c;font-weight:700}
+.view{display:flex;gap:6px;margin-bottom:10px}
+.view figure{flex:1;margin:0}
+.view img{width:100%;max-height:52vh;object-fit:contain;display:block;background:#000;border-radius:8px}
+.view figcaption{font-size:13px;text-align:center;padding-top:4px}
 /* 抽屜 */
 .sheet{position:fixed;inset:0;z-index:30;display:none}
 .sheet.open{display:block}
@@ -76,20 +103,30 @@ details>summary{cursor:pointer;font-weight:700;min-height:44px;display:flex;alig
   <div id="vf">
     <video id="video" playsinline muted autoplay></video>
     <div id="flash"></div>
+    <img id="ghost" alt="" hidden>
+    <div class="tops">
     <button class="sign" id="sign" aria-label="更換位置、空間、工項">
       <div class="loc" id="sLoc">點這裡選位置</div>
       <div class="sub" id="sSub"></div>
       <div class="hint">點告示牌更換位置・空間・工項</div>
     </button>
+    <div class="gbar" id="gbar" hidden><span>對準舊照</span><input type="range" id="gOp" min="0" max="80" value="40" aria-label="疊影濃淡"><button class="c" id="gEnd">結束</button></div>
+    </div>
     <div id="err"></div>
+    <div class="btm">
+    <div class="stages" id="stages" role="group" aria-label="施工階段"></div>
     <div class="tags">
       <button class="tag red" id="defBtn" aria-pressed="false">⚠ 缺失</button>
       <button class="tag" id="noteBtn">✎ 備註</button>
       <span id="quick" style="display:contents"></span>
     </div>
+    </div>
   </div>
   <div class="bar">
-    <button class="thumb" id="thumb" aria-label="今天的紀錄與設定"></button>
+    <div class="left">
+      <button class="thumb" id="thumb" aria-label="今天的紀錄與設定"></button>
+      <button class="ic" id="findBtn" aria-label="找照片"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" style="display:block;margin:auto"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/></svg></button>
+    </div>
     <button class="shutter" id="shutter" aria-label="拍照"></button>
     <div class="right">
       <button class="ic" id="zoomBtn" aria-label="變焦" hidden>1×</button>
@@ -116,9 +153,40 @@ details>summary{cursor:pointer;font-weight:700;min-height:44px;display:flex;alig
   <div class="bd" data-close="noteSheet"></div>
   <div class="pn">
     <div class="top"><b id="ntTitle">下一張的備註</b><button class="c on" data-close="noteSheet">完成</button></div>
-    <input type="text" id="note" maxlength="40" placeholder="例如：洩水坡度不足（可按鍵盤麥克風用說的）" enterkeyhint="done">
+    <input type="text" id="note" maxlength="40" placeholder="例如：洩水坡度不足" enterkeyhint="done">
     <p class="note">備註會壓在照片上、放進檔名，拍完一張自動清除。</p>
-    <div class="row"><button class="c ghost" id="noteClr">清除備註</button></div>
+    <div class="row"><button class="c" id="micBtn" hidden>用說的</button><button class="c ghost" id="noteClr">清除備註</button></div>
+  </div>
+</div>
+
+<!-- 找照片 -->
+<div class="sheet" id="find" role="dialog" aria-modal="true" aria-labelledby="fTitle">
+  <div class="bd" data-close="find"></div>
+  <div class="pn">
+    <div class="top"><b id="fTitle">找照片</b><button class="c on" data-close="find">關閉</button></div>
+    <input type="text" id="q" placeholder="例如：截水溝　或　6F 浴室 防水" enterkeyhint="search" aria-label="搜尋照片">
+    <div class="row" id="fChips" style="margin-top:10px"></div>
+    <div class="pics" id="pics"></div>
+    <p class="note" id="fNote"></p>
+    <div class="row"><button class="c" id="fMore" hidden>顯示更多</button></div>
+  </div>
+</div>
+
+<!-- 看一張／前後對比 -->
+<div class="sheet" id="viewer" role="dialog" aria-modal="true" aria-labelledby="vTitle">
+  <div class="bd" data-close="viewer"></div>
+  <div class="pn">
+    <div class="top"><b id="vTitle"></b><button class="c on" data-close="viewer">返回</button></div>
+    <div class="view" id="vImgs"></div>
+    <p class="note" id="vName" style="overflow-wrap:anywhere"></p>
+    <div class="row">
+      <button class="c on" id="vAlign"></button>
+      <button class="c" id="vSave" hidden>存成對比圖</button>
+      <button class="c" id="vShare" hidden>分享</button>
+      <button class="c ghost" id="vDel">從清單移除</button>
+    </div>
+    <div class="lbl" id="vSameL"></div>
+    <div class="pics" id="vSame"></div>
   </div>
 </div>
 
@@ -154,9 +222,13 @@ let tt;function toast(t){const e=$('toast');e.textContent=t;e.classList.add('sho
 
 const DEF={b:['A棟','B棟','C棟','中棟','公設','地下室','店鋪'],u:'1,2,3,4,5,6,7,8',top:20,
   s:['廁所','浴室','廚房','陽台','露台','戶內','臥室','客廳','梯廳','屋頂','外牆'],
-  w:['截水溝','防水','泥作','磁磚','窗框','制震壁','水電','天花板','油漆','鋼筋','模板','灌漿','設備']};
+  w:['截水溝','給排水','防水','泥作','磁磚','窗框','制震壁','水電','天花板','油漆','鋼筋','模板','灌漿','設備']};
 let lists=Object.assign({},DEF,ls.get('lists',{}));
-let st=Object.assign({b:'B棟',f:'',u:'',s:'',w:''},ls.get('state',{}));
+let st=Object.assign({b:'B棟',f:'',u:'',s:'',w:'',g:''},ls.get('state',{}));
+/* 施工階段。「改善後」只在補拍缺失時自動帶入，不放在按鈕上 */
+const STAGES=['施工前','施工中','完成','隱蔽'],FIXED='改善後',NEXT={'施工前':'施工中','施工中':'完成'};
+if(!STAGES.includes(st.g))st.g='';
+let ref=null;   /* 疊影對準中的舊照片：{rec,url,prev} */
 let usage=ls.get('usage',{}),defect=false,lastName='';
 const logKey=()=>'ev_'+today();
 
@@ -170,8 +242,9 @@ function locParts(){
 }
 const hasUnits=()=>!!letter(st.b)||st.b==='店鋪';
 const note=()=>$('note').value.trim();
+const clean=x=>x.replace(/[\\/:*?"<>|_\s]+/g,'-');
 function fileName(d){
-  const parts=locParts().concat([st.s,st.w,defect?'缺失':'',note().slice(0,20)]).filter(Boolean).map(x=>x.replace(/[\\/:*?"<>|_\s]+/g,'-'));
+  const parts=locParts().concat([st.s,st.w,st.g,defect?'缺失':'',note().slice(0,20)]).filter(Boolean).map(clean);
   return (parts.length?parts.join('_')+'_':'未標記_')+stamp(d)+'.jpg';
 }
 function wmLine1(){
@@ -187,6 +260,7 @@ const chips=(el,items,cur,key,cls='c')=>{el.innerHTML=items.map(v=>`<button clas
 function renderSign(){
   $('sLoc').textContent=locParts().join(' ')||'點這裡選位置';
   $('sSub').textContent=[st.s,st.w].filter(Boolean).join(' · ')||'（未選空間・工項）';
+  $('stages').innerHTML=(st.g===FIXED?[FIXED]:STAGES).map(v=>`<button class="sg${v===st.g?' on':''}" data-k="g" data-v="${v}" aria-pressed="${v===st.g}">${v}</button>`).join('');
   chips($('quick'),byUse(lists.w,'w:').slice(0,3),st.w,'w','tag');
   $('defBtn').classList.toggle('on',defect);$('defBtn').setAttribute('aria-pressed',String(defect));
   $('noteBtn').classList.toggle('on',!!note());$('noteBtn').textContent=note()?'✎ '+note().slice(0,8):'✎ 備註';
@@ -209,7 +283,7 @@ function renderLog(){
   $('log').innerHTML=ev.length?ev.slice().reverse().map(e=>`<li><span class="t">${esc(e.t)}</span><span>${e.d?'⚠ ':''}${esc(e.f)}</span></li>`).join(''):'<li class="note">今天還沒有拍照。</li>';
 }
 const open=id=>{$(id).classList.add('open')};
-const close=id=>{$(id).classList.remove('open');renderSign()};
+const close=id=>{$(id).classList.remove('open');if(id==='noteSheet'&&sr)sr.stop();if(id==='find')freeUrls();renderSign()};
 $('sign').onclick=()=>{renderSheet();open('sheet');setTimeout(()=>{const b=$('grid').querySelector('button.on');if(b&&b.scrollIntoView)b.scrollIntoView({block:'center'})},30)};
 $('noteBtn').onclick=()=>{open('noteSheet');setTimeout(()=>$('note').focus(),50)};
 $('noteClr').onclick=()=>{$('note').value='';renderSign()};
@@ -222,12 +296,14 @@ document.addEventListener('click',ev=>{
   if(b.dataset.close){close(b.dataset.close);return}
   if(b.dataset.k){
     const k=b.dataset.k,v=b.dataset.v;
+    if(k==='g'&&st.g===FIXED)return;
+    if(k!=='g')endGhost(false);
     if(k==='b'){if(st.b!==v){st.b=v;st.f='';st.u=''}}else st[k]=st[k]===v?'':v;
     if(st[k]&&(k==='s'||k==='w')){usage[k+':'+v]=(usage[k+':'+v]||0)+1;ls.set('usage',usage)}
-  }else{const f=b.dataset.f,u=b.dataset.u;if(st.f===f&&st.u===u){st.f='';st.u=''}else{st.f=f;st.u=u}}
+  }else{endGhost(false);const f=b.dataset.f,u=b.dataset.u;if(st.f===f&&st.u===u){st.f='';st.u=''}else{st.f=f;st.u=u}}
   ls.set('state',st);renderSheet();renderSign();
 });
-document.addEventListener('keydown',e=>{if(e.key==='Escape')['sheet','noteSheet','more'].forEach(close)});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){const o=[...document.querySelectorAll('.sheet.open')].pop();if(o)close(o.id)}});
 
 /* 相機 */
 let stream=null,track=null,imgCap=null,torch=false,zooms=[1],zi=0;
@@ -269,6 +345,117 @@ function download(name,blob){
 }
 const wmOn=$('wmOn');wmOn.checked=ls.get('wm',true);wmOn.onchange=()=>ls.set('wm',wmOn.checked);
 
+/* 手機裡的縮圖（IndexedDB）：原圖在「下載」，網頁讀不回來，所以另外留一份 */
+let dbp=null;
+const db=()=>dbp||(dbp=new Promise((ok,no)=>{const q=indexedDB.open('photo-tag',1);q.onupgradeneeded=()=>q.result.createObjectStore('p',{keyPath:'id'});q.onsuccess=()=>ok(q.result);q.onerror=()=>{dbp=null;no(q.error)}}));
+const dbDo=async(mode,fn)=>{const t=(await db()).transaction('p',mode),q=fn(t.objectStore('p'));return new Promise((ok,no)=>{t.oncomplete=()=>ok(q.result);t.onerror=t.onabort=()=>no(t.error||q.error)})};
+const dbPut=r=>dbDo('readwrite',o=>o.put(r)),dbGet=id=>dbDo('readonly',o=>o.get(id)),dbAll=()=>dbDo('readonly',o=>o.getAll()),dbDel=id=>dbDo('readwrite',o=>o.delete(id));
+if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
+function shrink(src){
+  const k=Math.min(1,1280/Math.max(src.width,src.height)),c=document.createElement('canvas');
+  c.width=Math.round(src.width*k);c.height=Math.round(src.height*k);c.getContext('2d').drawImage(src,0,0,c.width,c.height);
+  return new Promise((ok,no)=>c.toBlob(b=>b?ok(b):no(new Error('縮圖失敗')),'image/jpeg',0.75));
+}
+
+/* 找照片 */
+let all=[],fw='',flim=40,cur=null,pair=null;
+const urls=new Map(),OPEN_DEFECT='!未改善';
+const url=r=>{if(!urls.has(r.id))urls.set(r.id,URL.createObjectURL(r.blob));return urls.get(r.id)};
+const freeUrls=()=>{urls.forEach(u=>URL.revokeObjectURL(u));urls.clear()};
+const day=r=>{const d=new Date(r.id);return d.getFullYear()+'/'+pad(d.getMonth()+1)+'/'+pad(d.getDate())};
+const samePlace=(a,b)=>['b','f','u','s','w'].every(k=>(a[k]||'')===(b[k]||''));
+const norm=t=>t.toUpperCase().replace(/浴室/g,'廁所');   /* 浴室、廁所視為同一種空間 */
+const match=(r,words)=>{const hay=norm([r.loc,r.s,r.w,r.g,r.d?'缺失':'',r.n,day(r),r.name].join(' '));return words.every(w=>hay.includes(w))};
+const card=(r,on)=>`<button class="pic${on?' on':''}" data-id="${r.id}"><img src="${url(r)}" alt="" loading="lazy"><div><b>${esc([r.w,r.g].filter(Boolean).join('・')||'未選工項')}</b>${esc([r.loc,r.s].filter(Boolean).join(' ')||'未標記位置')}<br>${day(r)}${r.d?(r.fixed?' <span class="ok">已改善</span>':' <span class="bad">缺失未改善</span>'):''}</div></button>`;
+function renderFind(){
+  const cnt={};all.forEach(r=>{if(r.w)cnt[r.w]=(cnt[r.w]||0)+1});
+  const top=Object.keys(cnt).sort((a,b)=>cnt[b]-cnt[a]).slice(0,6);
+  $('fChips').innerHTML=(all.some(r=>r.d)?[OPEN_DEFECT]:[]).concat(top).map(w=>`<button class="c${fw===w?' on':''}" data-w="${esc(w)}">${esc(w===OPEN_DEFECT?'⚠ 未改善':w+' '+cnt[w])}</button>`).join('');
+  const words=norm($('q').value).split(/\s+/).filter(Boolean);
+  const hit=all.filter(r=>(fw===OPEN_DEFECT?r.d&&!r.fixed:!fw||r.w===fw)&&match(r,words));
+  $('fTitle').textContent='找照片（'+hit.length+' 張）';
+  $('pics').innerHTML=hit.slice(0,flim).map(r=>card(r)).join('');
+  $('fMore').hidden=hit.length<=flim;
+  $('fNote').textContent=all.length?(hit.length?'':'找不到。少打一個詞，或只打工項試試。'):'還沒有照片。從現在起用這支手機拍的都會出現在這裡，更早拍的請在電腦上找。';
+}
+async function loadAll(){try{all=(await dbAll()).reverse()}catch(e){all=[]}}
+$('findBtn').onclick=async()=>{fw='';flim=40;$('q').value='';await loadAll();renderFind();open('find')};
+$('q').oninput=()=>{flim=40;renderFind()};
+$('fMore').onclick=()=>{flim+=40;renderFind()};
+$('fChips').onclick=e=>{const b=e.target.closest('[data-w]');if(b){fw=fw===b.dataset.w?'':b.dataset.w;flim=40;renderFind()}};
+const toTop=()=>{$('viewer').querySelector('.pn').scrollTop=0};
+$('pics').onclick=e=>{const b=e.target.closest('[data-id]');if(b){cur=all.find(r=>r.id===+b.dataset.id);pair=null;renderView();open('viewer');toTop()}};
+
+/* 看一張／前後對比：兩張依拍攝時間排，舊的在左 */
+const two=()=>pair?[cur,pair].sort((a,b)=>a.id-b.id):[cur];
+const cap=r=>[r.g||(r.d?'缺失':''),day(r)].filter(Boolean).join(' ');
+function renderView(){
+  $('vTitle').textContent=[cur.loc,cur.s,cur.w].filter(Boolean).join(' ')||'未標記';
+  $('vImgs').innerHTML=two().map(r=>`<figure><img src="${url(r)}" alt=""><figcaption>${esc(cap(r))}</figcaption></figure>`).join('');
+  $('vName').textContent=(cur.n?'備註：'+cur.n+'　':'')+'檔名：'+cur.name;
+  $('vAlign').textContent=cur.d&&!cur.fixed?'補拍改善後':'同角度再拍一張';
+  $('vSave').hidden=!pair;$('vDel').textContent='從清單移除';
+  $('vShare').hidden=!(navigator.canShare&&navigator.canShare({files:[new File([cur.blob],'a.jpg',{type:'image/jpeg'})]}));
+  const same=all.filter(r=>r!==cur&&samePlace(r,cur));
+  $('vSameL').textContent=same.length?'同一處的其他照片，點一張來對比':'同一處還沒有其他照片可以對比';
+  $('vSame').innerHTML=same.slice(0,40).map(r=>card(r,r===pair)).join('');
+}
+$('vSame').onclick=e=>{const b=e.target.closest('[data-id]');if(b){const r=all.find(x=>x.id===+b.dataset.id);pair=pair===r?null:r;renderView();toTop()}};
+$('vDel').onclick=async()=>{
+  if($('vDel').textContent==='從清單移除'){$('vDel').textContent='再按一次移除（「下載」裡的照片不會刪）';return}
+  await dbDel(cur.id);await loadAll();renderFind();close('viewer');
+};
+async function pairImage(){
+  const rs=two(),im=await Promise.all(rs.map(r=>createImageBitmap(r.blob)));
+  const h=Math.min(...im.map(i=>i.height)),ws=im.map(i=>Math.round(i.width*h/i.height)),gap=8,fs=Math.round(h*0.035),band=fs*2;
+  const c=document.createElement('canvas');c.width=ws[0]+ws[1]+gap;c.height=h+band*2;
+  const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.fillStyle='#111';x.textAlign='center';x.textBaseline='middle';
+  x.font='700 '+fs+'px system-ui,"Noto Sans TC",sans-serif';x.fillText($('vTitle').textContent,c.width/2,band/2,c.width-20);
+  let left=0;im.forEach((i,n)=>{x.drawImage(i,left,band,ws[n],h);x.fillText(cap(rs[n]),left+ws[n]/2,band*1.5+h,ws[n]-10);left+=ws[n]+gap});
+  return new Promise(r=>c.toBlob(r,'image/jpeg',0.9));
+}
+const pairName=()=>cur.loc.split(' ').concat([cur.s,cur.w,'對比']).filter(Boolean).map(clean).join('_')+'_'+stamp(new Date())+'.jpg';
+$('vSave').onclick=async()=>{const n=pairName();download(n,await pairImage());toast('✓ 已存：'+n)};
+$('vShare').onclick=async()=>{
+  try{const b=pair?await pairImage():cur.blob;await navigator.share({files:[new File([b],pair?pairName():cur.name,{type:'image/jpeg'})]})}
+  catch(e){if(e.name!=='AbortError')toast('分享失敗：'+e.message)}
+};
+
+/* 疊影對準：把舊照片半透明疊在取景畫面上，位置・空間・工項自動帶入，按「結束」換回原本的 */
+$('vAlign').onclick=()=>{
+  const r=cur,prev=ref?ref.prev:Object.assign({},st);
+  endGhost(false);
+  ref={rec:r,url:URL.createObjectURL(r.blob),prev};
+  st={b:r.b,f:r.f,u:r.u,s:r.s,w:r.w,g:r.d&&!r.fixed?FIXED:NEXT[r.g]||''};
+  $('ghost').src=ref.url;$('ghost').hidden=false;$('gbar').hidden=false;
+  $('gOp').value=40;$('ghost').style.opacity=.4;
+  close('viewer');close('find');
+};
+$('gOp').oninput=()=>{$('ghost').style.opacity=$('gOp').value/100};
+function endGhost(restore){
+  if(!ref)return;
+  URL.revokeObjectURL(ref.url);$('ghost').hidden=true;$('ghost').removeAttribute('src');$('gbar').hidden=true;
+  if(restore)st=ref.prev;else if(st.g===FIXED)st.g='';
+  ref=null;renderSign();
+}
+$('gEnd').onclick=()=>endGhost(true);
+
+/* 語音備註（Chrome 內建，需要網路） */
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+let sr=null;
+if(SR){
+  $('micBtn').hidden=false;
+  $('micBtn').onclick=()=>{
+    if(sr){sr.stop();return}
+    const base=note();sr=new SR();sr.lang='zh-TW';sr.interimResults=true;
+    $('micBtn').textContent='聽寫中，按一下結束';$('micBtn').classList.add('on');
+    sr.onresult=e=>{$('note').value=(base+Array.from(e.results).map(r=>r[0].transcript).join('')).replace(/[。\s]+$/,'').slice(0,40)};
+    sr.onerror=e=>{if(e.error!=='aborted'&&e.error!=='no-speech')toast(e.error==='network'?'沒有網路，請改用打字':e.error==='not-allowed'?'請允許使用麥克風':'聽寫失敗，請再試一次')};
+    sr.onend=()=>{sr=null;$('micBtn').textContent='用說的';$('micBtn').classList.remove('on');renderSign()};
+    try{sr.start()}catch(e){sr.onend()}
+  };
+}
+
 let busy=false;
 $('shutter').onclick=async()=>{
   if(busy||!track)return;busy=true;$('shutter').disabled=true;
@@ -277,12 +464,18 @@ $('shutter').onclick=async()=>{
     const d=new Date();let name=fileName(d);
     if(name===lastName)name=name.replace('.jpg','_'+(Date.now()%1000)+'.jpg');lastName=name;
     const pd=d.getFullYear()+'/'+pad(d.getMonth()+1)+'/'+pad(d.getDate())+' '+pad(d.getHours())+':'+pad(d.getMinutes());
-    const lines=wmOn.checked?[wmLine1()||'未標記',[st.s,st.w,defect?'⚠缺失':''].filter(Boolean).join(' '),note().slice(0,30),pd].filter(Boolean):null;
+    const lines=wmOn.checked?[wmLine1()||'未標記',[st.s,st.w,st.g,defect?'⚠缺失':''].filter(Boolean).join(' '),note().slice(0,30),pd].filter(Boolean):null;
     const src=await grab();const blob=await stampDraw(src,lines);
     download(name,blob);
+    const rec={id:d.getTime(),name,b:st.b,f:st.f,u:st.u,s:st.s,w:st.w,g:st.g,d:defect?1:0,n:note(),loc:locParts().join(' ')};
+    let kept=true;
+    try{
+      rec.blob=await shrink(src);await dbPut(rec);
+      if(ref&&ref.rec.d&&st.g===FIXED){const o=await dbGet(ref.rec.id);if(o){o.fixed=rec.id;await dbPut(o)}}
+    }catch(e){kept=false}
     const ev=ls.get(logKey(),[]);ev.push({t:pad(d.getHours())+':'+pad(d.getMinutes())+':'+pad(d.getSeconds()),f:name,d:defect?1:0});ls.set(logKey(),ev);
     const tu=URL.createObjectURL(blob);$('thumb').style.backgroundImage='url("'+tu+'")';
-    toast('✓ 已存：'+name);
+    toast(kept?'✓ 已存：'+name:'✓ 照片已存到下載，但縮圖存不進手機，「找照片」不會有這張');
     defect=false;$('note').value='';renderSign();
   }catch(e){toast('拍照失敗：'+e.message)}
   busy=false;$('shutter').disabled=false;
