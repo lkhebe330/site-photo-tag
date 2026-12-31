@@ -222,8 +222,10 @@ let tt;function toast(t){const e=$('toast');e.textContent=t;e.classList.add('sho
 
 const DEF={b:['A棟','B棟','C棟','中棟','公設','地下室','店鋪'],u:'1,2,3,4,5,6,7,8',top:20,
   s:['廁所','浴室','廚房','陽台','露台','戶內','臥室','客廳','梯廳','屋頂','外牆'],
-  w:['截水溝','給排水','防水','泥作','磁磚','窗框','制震壁','水電','天花板','油漆','鋼筋','模板','灌漿','設備']};
+  w:['降板配管完成','截水溝','給排水','防水','泥作','磁磚','窗框','制震壁','水電','天花板','油漆','鋼筋','模板','灌漿','設備']};
 let lists=Object.assign({},DEF,ls.get('lists',{}));
+/* 自己存過清單的手機看不到新的預設工項，補一次就好；之後刪掉不會再跑回來 */
+if(!ls.get('addW1',false)){if(!lists.w.includes('降板配管完成'))lists.w=['降板配管完成'].concat(lists.w);if(ls.get('lists',null))ls.set('lists',lists);ls.set('addW1',true)}
 let st=Object.assign({b:'B棟',f:'',u:'',s:'',w:'',g:''},ls.get('state',{}));
 /* 施工階段。「改善後」只在補拍缺失時自動帶入，不放在按鈕上 */
 const STAGES=['施工前','施工中','完成','隱蔽'],FIXED='改善後',NEXT={'施工前':'施工中','施工中':'完成'};
