@@ -74,6 +74,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px soli
 .sheet .pn{position:absolute;left:0;right:0;bottom:0;max-height:92vh;overflow:auto;background:var(--card);border-radius:18px 18px 0 0;padding:12px 14px calc(env(safe-area-inset-bottom) + 20px);max-width:640px;margin:0 auto}
 .pn .top{display:flex;justify-content:space-between;align-items:center;gap:8px;position:sticky;top:-12px;background:var(--card);padding:8px 0;z-index:2}
 .pn .top b{font-size:19px}
+.pn .top .c{flex:none}
 .row{display:flex;flex-wrap:wrap;gap:8px}
 .c{min-height:44px;min-width:48px;padding:0 14px;border-radius:10px;border:1.5px solid var(--line);background:var(--chip);color:var(--ink);font-size:16px;font-weight:500;cursor:pointer}
 .c.on{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:700}
@@ -124,7 +125,7 @@ details>summary{cursor:pointer;font-weight:700;min-height:44px;display:flex;alig
   </div>
   <div class="bar">
     <div class="left">
-      <button class="thumb" id="thumb" aria-label="今天的紀錄與設定"></button>
+      <button class="thumb" id="thumb" aria-label="設定與今天的紀錄"></button>
       <button class="ic" id="findBtn" aria-label="找照片"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" style="display:block;margin:auto"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/></svg></button>
     </div>
     <button class="shutter" id="shutter" aria-label="拍照"></button>
@@ -194,9 +195,8 @@ details>summary{cursor:pointer;font-weight:700;min-height:44px;display:flex;alig
 <div class="sheet" id="more" role="dialog" aria-modal="true" aria-labelledby="mTitle">
   <div class="bd" data-close="more"></div>
   <div class="pn">
-    <div class="top"><b id="mTitle">今天的紀錄</b><button class="c on" data-close="more">關閉</button></div>
+    <div class="top"><b id="mTitle">設定與今天的紀錄</b><button class="c on" data-close="more">關閉</button></div>
     <p class="note" style="margin-top:0">照片存在手機「我的檔案 → 下載項目」，回電腦丟進 _待整理 再點「整理照片.bat」。</p>
-    <ol class="log" id="log"></ol>
     <details style="margin-top:12px">
       <summary>設定：棟、每層的戶、空間、工項</summary>
       <div class="lbl">棟（每行一個）</div><textarea id="eB"></textarea>
@@ -207,6 +207,7 @@ details>summary{cursor:pointer;font-weight:700;min-height:44px;display:flex;alig
       <label class="note" style="display:flex;align-items:center;gap:8px;margin-top:12px;min-height:44px"><input type="checkbox" id="wmOn" style="width:22px;height:22px"> 在照片左下角壓上位置・空間・工項・時間</label>
       <div class="row" style="margin-top:10px"><button class="c on" id="saveLists">儲存設定</button></div>
     </details>
+    <ol class="log" id="log"></ol>
   </div>
 </div>
 
@@ -278,6 +279,8 @@ function renderSheet(){
   }else{h+='<tbody>';for(let i=0;i<fl.length;i+=4)h+='<tr>'+fl.slice(i,i+4).map(f=>`<td><button class="${st.f===f?'on':''}" data-f="${esc(f)}" data-u="">${esc(f)}</button></td>`).join('')+'</tr>'}
   $('grid').innerHTML=h+'</tbody></table>';
   chips($('space'),byUse(lists.s,'s:'),st.s,'s');chips($('work'),byUse(lists.w,'w:'),st.w,'w');
+  $('space').insertAdjacentHTML('beforeend','<button class="c ghost" data-add="s">＋ 新增空間</button>');
+  $('work').insertAdjacentHTML('beforeend','<button class="c ghost" data-add="w">＋ 新增工項</button>');
 }
 function renderLog(){
   const ev=ls.get(logKey(),[]);
@@ -294,6 +297,12 @@ $('defBtn').onclick=()=>{defect=!defect;renderSign()};
 $('note').addEventListener('keydown',e=>{if(e.key==='Enter')close('noteSheet')});
 
 document.addEventListener('click',ev=>{
+  const a=ev.target.closest('[data-add]');
+  if(a){
+    const k=a.dataset.add,v=clean((prompt(k==='w'?'新工項的名稱':'新空間的名稱')||'').trim());if(!v)return;
+    if(!lists[k].includes(v)){lists[k]=lists[k].concat(v);ls.set('lists',lists);fillEdit()}
+    endGhost(false);st[k]=v;ls.set('state',st);renderSheet();renderSign();return;
+  }
   const b=ev.target.closest('[data-close],button[data-k],button[data-f]');if(!b)return;
   if(b.dataset.close){close(b.dataset.close);return}
   if(b.dataset.k){
