@@ -33,6 +33,9 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px soli
 .sign .loc{font-size:clamp(26px,8vw,38px);font-weight:900;line-height:1.1}
 .sign .sub{font-size:17px;font-weight:700;color:#ffd8c2;min-height:24px}
 .sign .hint{font-size:12px;color:#c3c8cd}
+.zooms{position:absolute;right:10px;top:50%;transform:translateY(-50%);display:flex;flex-direction:column;gap:6px;align-items:flex-end}
+.zooms button{min-width:48px;min-height:44px;padding:0 8px;border-radius:22px;border:1.5px solid rgba(255,255,255,.35);background:rgba(0,0,0,.6);color:#fff;font-size:14px;font-weight:700;cursor:pointer}
+.zooms button.on{background:#f5c518;color:#000;border-color:#f5c518}
 .btm{position:absolute;left:10px;right:10px;bottom:10px;display:flex;flex-direction:column;gap:8px}
 .tags{display:flex;gap:6px;flex-wrap:wrap;justify-content:center}
 .stages{display:flex;background:rgba(0,0,0,.6);border:1.5px solid rgba(255,255,255,.35);border-radius:12px;overflow:hidden}
@@ -114,6 +117,8 @@ details>summary{cursor:pointer;font-weight:700;min-height:44px;display:flex;alig
     <div class="gbar" id="gbar" hidden><span>對準舊照</span><input type="range" id="gOp" min="0" max="80" value="40" aria-label="疊影濃淡"><button class="c" id="gEnd">結束</button></div>
     </div>
     <div id="err"></div>
+    <div class="zooms" id="zooms" role="group" aria-label="鏡頭倍率"></div>
+    <input type="file" id="phoneCam" accept="image/*" capture="environment" hidden>
     <div class="btm">
     <div class="stages" id="stages" role="group" aria-label="施工階段"></div>
     <div class="tags">
@@ -130,7 +135,6 @@ details>summary{cursor:pointer;font-weight:700;min-height:44px;display:flex;alig
     </div>
     <button class="shutter" id="shutter" aria-label="拍照"></button>
     <div class="right">
-      <button class="ic" id="zoomBtn" aria-label="變焦" hidden>1×</button>
       <button class="ic" id="torchBtn" aria-label="手電筒" hidden>⚡</button>
     </div>
   </div>
@@ -206,6 +210,7 @@ details>summary{cursor:pointer;font-weight:700;min-height:44px;display:flex;alig
       <div class="lbl">工項（每行一個）</div><textarea id="eW"></textarea>
       <label class="note" style="display:flex;align-items:center;gap:8px;margin-top:12px;min-height:44px"><input type="checkbox" id="wmOn" style="width:22px;height:22px"> 在照片左下角壓上位置・空間・工項・時間</label>
       <div class="row" style="margin-top:10px"><button class="c on" id="saveLists">儲存設定</button></div>
+      <p class="note" id="camInfo" style="overflow-wrap:anywhere"></p>
     </details>
     <ol class="log" id="log"></ol>
   </div>
@@ -292,7 +297,10 @@ const close=id=>{$(id).classList.remove('open');if(id==='noteSheet'&&sr)sr.stop(
 $('sign').onclick=()=>{renderSheet();open('sheet');setTimeout(()=>{const b=$('grid').querySelector('button.on');if(b&&b.scrollIntoView)b.scrollIntoView({block:'center'})},30)};
 $('noteBtn').onclick=()=>{open('noteSheet');setTimeout(()=>$('note').focus(),50)};
 $('noteClr').onclick=()=>{$('note').value='';renderSign()};
-$('thumb').onclick=()=>{renderLog();open('more')};
+$('thumb').onclick=async()=>{
+  renderLog();open('more');
+  try{$('camInfo').textContent='這支手機開放給網頁的鏡頭：'+((await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='videoinput').map(d=>d.label+(d.deviceId===mainId?'（1×）':d.deviceId===ls.get('wide','')?'（0.6×）':'')).join('；')||'讀不到')}catch(e){}
+};
 $('defBtn').onclick=()=>{defect=!defect;renderSign()};
 $('note').addEventListener('keydown',e=>{if(e.key==='Enter')close('noteSheet')});
 
@@ -317,22 +325,72 @@ document.addEventListener('click',ev=>{
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){const o=[...document.querySelectorAll('.sheet.open')].pop();if(o)close(o.id)}});
 
 /* 相機 */
-let stream=null,track=null,imgCap=null,torch=false,zooms=[1],zi=0;
-async function startCam(){
-  try{
-    stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:4032},height:{ideal:3024}}});
-    $('video').srcObject=stream;track=stream.getVideoTracks()[0];$('err').style.display='none';
-    try{imgCap=('ImageCapture' in window)?new ImageCapture(track):null}catch(e){imgCap=null}
-    const cap=track.getCapabilities?track.getCapabilities():{};
-    $('torchBtn').hidden=!cap.torch;
-    if(cap.zoom){zooms=[1,2,cap.zoom.max>=5?5:null].filter(z=>z&&z>=cap.zoom.min&&z<=cap.zoom.max);zi=0;$('zoomBtn').hidden=zooms.length<2}
-  }catch(e){
-    $('err').innerHTML='沒辦法開相機。<br>請在網址列左邊的設定允許「相機」，再重新整理。';$('err').style.display='block';
+let stream=null,track=null,imgCap=null,torch=false,zoom=1,zmax=1,mainId='',wideId='',camRun=0;
+/* 0.6×：Chrome 的主鏡頭縮放最小就是 1，超廣角是另一顆後鏡頭，要換鏡頭才拍得到。
+   網頁分不出哪一顆是超廣角，所以再按一次 0.6× 會換下一顆，並記住最後選的那顆。 */
+const WIDE=0.6;
+const stopCam=()=>{if(stream)stream.getTracks().forEach(t=>t.stop());stream=track=imgCap=null};
+async function openCam(){
+  const run=++camRun;stopCam();
+  const pick=zoom===WIDE&&wideId?{deviceId:{exact:wideId}}:{facingMode:{ideal:'environment'}};
+  const s=await navigator.mediaDevices.getUserMedia({audio:false,video:Object.assign(pick,{width:{ideal:4032},height:{ideal:3024}})});
+  if(run!==camRun||document.hidden){s.getTracks().forEach(t=>t.stop());return}
+  stream=s;$('video').srcObject=s;track=s.getVideoTracks()[0];$('err').style.display='none';
+  try{imgCap=('ImageCapture' in window)?new ImageCapture(track):null}catch(e){imgCap=null}
+  const cap=track.getCapabilities?track.getCapabilities():{};
+  torch=false;$('torchBtn').hidden=!cap.torch;$('torchBtn').classList.remove('on');
+  if(zoom!==WIDE){
+    mainId=(track.getSettings&&track.getSettings().deviceId)||'';zmax=cap.zoom?cap.zoom.max:1;
+    if(zoom>1)await setZoom(zoom);
   }
 }
+const setZoom=async z=>{try{await track.applyConstraints({advanced:[{zoom:z}]});zoom=z}catch(e){zoom=1}};
+async function startCam(){
+  try{await openCam()}
+  catch(e){
+    if(zoom===WIDE){zoom=1;return startCam()}
+    $('err').innerHTML='沒辦法開相機。<br>請在網址列左邊的設定允許「相機」，再重新整理。';$('err').style.display='block';
+  }
+  renderZoom();
+}
+function renderZoom(){
+  $('zooms').innerHTML=[WIDE,1].concat([2,5].filter(z=>z<=zmax)).map(z=>`<button data-z="${z}" class="${z===zoom?'on':''}" aria-pressed="${z===zoom}">${z}×</button>`).join('')+'<button data-z="phone">手機相機</button>';
+}
+const backCams=async()=>(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='videoinput'&&/back|rear|後/i.test(d.label)&&!/infrared/i.test(d.label)&&d.deviceId!==mainId);
+async function goWide(){
+  const cams=await backCams();
+  if(!cams.length){toast('Chrome 開不到這支手機的超廣角。請按「手機相機」，在裡面選 0.6 拍');return}
+  const saved=ls.get('wide',''),now=cams.findIndex(d=>d.deviceId===(zoom===WIDE?wideId:saved));
+  let i=zoom===WIDE?now+1:Math.max(now,0);
+  for(let n=0;n<cams.length;n++,i++){
+    wideId=cams[i%cams.length].deviceId;zoom=WIDE;
+    try{await openCam();ls.set('wide',wideId);renderZoom();
+      if(!saved||cams.length>1)toast(cams.length>1?'鏡頭 '+(i%cams.length+1)+'／'+cams.length+'。不是廣角的話，再按一次 0.6× 換下一顆':'已換到另一顆後鏡頭。不是廣角的話，請用「手機相機」');
+      return}catch(e){}
+  }
+  zoom=1;await startCam();toast('超廣角鏡頭開不起來。請按「手機相機」，在裡面選 0.6 拍');
+}
+let switching=false;
+$('zooms').onclick=async e=>{
+  const b=e.target.closest('[data-z]');if(!b||switching)return;
+  if(b.dataset.z==='phone'){
+    if(busy){toast('上一張還在存，請再按一次');return}
+    stopCam();$('phoneCam').value='';$('phoneCam').click();return}
+  switching=true;$('shutter').disabled=true;
+  try{
+    await saving;   /* 上一張存好才換鏡頭 */
+    const z=+b.dataset.z;
+    if(z===WIDE)await goWide();
+    else if(zoom===WIDE||!track){zoom=z;await startCam()}
+    else await setZoom(z);
+  }catch(err){toast('換鏡頭失敗：'+err.message)}
+  switching=false;$('shutter').disabled=false;renderZoom();
+};
+/* 退路：叫出手機原本的相機，拍完回來一樣壓浮水印、命名 */
+$('phoneCam').onchange=()=>{const f=$('phoneCam').files[0];if(f)saving=shoot(()=>createImageBitmap(f,{imageOrientation:'from-image'}),0);if(!stream)startCam()};
+$('phoneCam').addEventListener('cancel',()=>{if(!stream)startCam()});
 $('torchBtn').onclick=async()=>{torch=!torch;try{await track.applyConstraints({advanced:[{torch}]})}catch(e){torch=false}$('torchBtn').classList.toggle('on',torch)};
-$('zoomBtn').onclick=async()=>{zi=(zi+1)%zooms.length;try{await track.applyConstraints({advanced:[{zoom:zooms[zi]}]});$('zoomBtn').textContent=zooms[zi]+'×'}catch(e){}};
-document.addEventListener('visibilitychange',()=>{if(document.hidden){if(stream)stream.getTracks().forEach(t=>t.stop());stream=null}else startCam()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){camRun++;stopCam()}else startCam()});
 
 async function grab(){
   if(imgCap){try{const b=await imgCap.takePhoto();if(b&&b.size)return await createImageBitmap(b,{imageOrientation:'from-image'})}catch(e){}}
@@ -439,7 +497,7 @@ $('vAlign').onclick=()=>{
   ref={rec:r,url:URL.createObjectURL(r.blob),prev};
   st={b:r.b,f:r.f,u:r.u,s:r.s,w:r.w,g:r.d&&!r.fixed?FIXED:NEXT[r.g]||''};
   $('ghost').src=ref.url;$('ghost').hidden=false;$('gbar').hidden=false;
-  $('gOp').value=40;$('ghost').style.opacity=.4;
+  $('gbar').firstElementChild.textContent='對準舊照'+(r.z?'（'+r.z+'×）':'');$('gOp').value=40;$('ghost').style.opacity=.4;
   close('viewer');close('find');
 };
 $('gOp').oninput=()=>{$('ghost').style.opacity=$('gOp').value/100};
@@ -468,17 +526,19 @@ if(SR){
 }
 
 let busy=false;
-$('shutter').onclick=async()=>{
-  if(busy||!track)return;busy=true;$('shutter').disabled=true;
+let saving=Promise.resolve();
+$('shutter').onclick=()=>{if(track&&!switching&&!busy)saving=shoot(grab,zoom)};
+async function shoot(take,z){
+  if(busy)return;busy=true;$('shutter').disabled=true;
   const f=$('flash');f.classList.add('go');requestAnimationFrame(()=>requestAnimationFrame(()=>f.classList.remove('go')));
   try{
     const d=new Date();let name=fileName(d);
     if(name===lastName)name=name.replace('.jpg','_'+(Date.now()%1000)+'.jpg');lastName=name;
     const pd=d.getFullYear()+'/'+pad(d.getMonth()+1)+'/'+pad(d.getDate())+' '+pad(d.getHours())+':'+pad(d.getMinutes());
     const lines=wmOn.checked?[wmLine1()||'未標記',[st.s,st.w,st.g,defect?'⚠缺失':''].filter(Boolean).join(' '),note().slice(0,30),pd].filter(Boolean):null;
-    const src=await grab();const blob=await stampDraw(src,lines);
+    const src=await take();const blob=await stampDraw(src,lines);
     download(name,blob);
-    const rec={id:d.getTime(),name,b:st.b,f:st.f,u:st.u,s:st.s,w:st.w,g:st.g,d:defect?1:0,n:note(),loc:locParts().join(' ')};
+    const rec={id:d.getTime(),name,b:st.b,f:st.f,u:st.u,s:st.s,w:st.w,g:st.g,d:defect?1:0,n:note(),z,loc:locParts().join(' ')};
     let kept=true;
     try{
       rec.blob=await shrink(src);await dbPut(rec);
@@ -490,7 +550,7 @@ $('shutter').onclick=async()=>{
     defect=false;$('note').value='';renderSign();
   }catch(e){toast('拍照失敗：'+e.message)}
   busy=false;$('shutter').disabled=false;
-};
+}
 document.addEventListener('keydown',e=>{if((e.key==='AudioVolumeDown'||e.key==='AudioVolumeUp')&&!document.querySelector('.sheet.open')){e.preventDefault();$('shutter').click()}});
 
 /* 設定 */
